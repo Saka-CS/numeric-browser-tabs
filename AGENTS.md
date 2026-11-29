@@ -10,4 +10,4 @@ Default five-role vocabulary, identical strings in the tracker. See `docs/agents
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` at the repo root plus ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: one `CONTEXT.md` at the repo root plus ADRs in `docs/adr/`. See `docs/agents/domain.md`.
