@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Numeric Browser Tabs",
+  "version": "0.1.0",
+  "description": "Marks each tab's title with the Ctrl+digit shortcut that selects it.",
+  "permissions": ["tabs", "scripting", "bookmarks"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["core.js", "content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

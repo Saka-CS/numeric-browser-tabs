@@ -1,0 +1,52 @@
+// Core: every marking decision, no browser APIs.
+// Loads as a classic content script, via importScripts in a classic service
+// worker (both expose `NumericTabsCore` on the global), and via require in Node.
+(function (root) {
+  'use strict';
+
+  const LAST_TAB_POSITION = 9;
+  const NUMBERED_TABS = 8;
+
+  // Shortcut position (1-9) for each tab index, or null where no Ctrl+digit
+  // reaches the tab. Positions are raw tab indexes, so unmarkable tabs count.
+  function shortcutPositionsForWindow(tabCount) {
+    const positions = [];
+    for (let index = 0; index < tabCount; index++) {
+      if (index < NUMBERED_TABS) {
+        positions.push(index + 1);
+      } else if (index === tabCount - 1) {
+        positions.push(LAST_TAB_POSITION);
+      } else {
+        positions.push(null);
+      }
+    }
+    return positions;
+  }
+
+  // Not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3; ⁴-⁹ are U+2074-U+2079.
+  const SUPERSCRIPT_DIGITS = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+  // Title to display for an own title at a shortcut position (or null).
+  // A title that already carries a mark is stripped first, so marks never stack.
+  function markTitle(ownTitle, position) {
+    const own = ownTitleOf(ownTitle);
+    if (position == null) return own;
+    return SUPERSCRIPT_DIGITS[position - 1] + ' ' + own;
+  }
+
+  // Removes one leading mark: a superscript digit followed by exactly one space.
+  function ownTitleOf(title) {
+    if (SUPERSCRIPT_DIGITS.includes(title.charAt(0)) && title.charAt(1) === ' ') {
+      return title.slice(2);
+    }
+    return title;
+  }
+
+  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf };
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  } else {
+    root.NumericTabsCore = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

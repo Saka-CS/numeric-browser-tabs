@@ -1,0 +1,42 @@
+# Numeric Browser Tabs
+
+A local Brave/Chromium extension that prepends each tab's title with the
+superscript digit of its Ctrl+digit shortcut (`¹ GitHub`, `² Docs`, and `⁹` on
+the last tab of a window with 9 or more tabs). See `CONTEXT.md` for the
+vocabulary and `docs/adr/` for decisions.
+
+Plain JavaScript, Manifest V3, no build step, no dependencies.
+
+## Load it unpacked
+
+1. Open `brave://extensions` (or `chrome://extensions`).
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and pick this folder.
+
+Optional: turn on **Allow in Incognito** and **Allow access to file URLs** on
+the extension's details page to get marks there too.
+
+## Reload after edits
+
+There is no build step. After editing a file, click the reload icon on the
+extension's card in `brave://extensions`, then reload the pages you want to
+see re-marked.
+
+## Run the tests
+
+```sh
+node --test
+```
+
+The tests cover `core.js`, the pure module that holds every marking decision.
+`background.js` and `content.js` are thin glue and are checked by hand in the
+browser.
+
+## Files
+
+- `core.js`: pure decisions (shortcut positions, marking, own titles). Loads as
+  a classic content script, via `importScripts` in the service worker, and via
+  `require` in Node.
+- `background.js`: service worker; answers "what is my shortcut position?".
+- `content.js`: runs in each page's top frame and applies the mark.
+- `test/`: `node --test` suite for `core.js`.
