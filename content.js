@@ -1,13 +1,18 @@
 // Content script (glue): asks the background for this tab's shortcut position
-// on start, applies the mark to document.title, and watches the title so page
-// rewrites are marked again. Top frame only. Every decision is in core.js.
+// on start, applies the mark to document.title, re-marks whenever the
+// background pushes a new position, and watches the title so page rewrites are
+// marked again. Top frame only. Every decision is in core.js.
 //
 // This script may run more than once in a tab (the background injects it into
-// open tabs on install, reload and startup). Live copies agree because the
-// marker is idempotent; an orphaned copy, left behind by an extension reload,
-// disconnects its observer and stops.
+// open tabs on install, reload and startup). A second copy in the same
+// extension context does nothing, since the first already listens. An orphaned
+// copy, left behind by an extension reload, ignores pushes, disconnects its
+// observer and stops.
 (function () {
   'use strict';
+
+  if (globalThis.__numericTabsContentStarted) return;
+  globalThis.__numericTabsContentStarted = true;
 
   const { createTabMarker } = globalThis.NumericTabsCore;
   const marker = createTabMarker({
@@ -41,6 +46,12 @@
   window.addEventListener('load', titleChanged, { once: true });
 
   try {
+    // The background pushes a new shortcut position whenever tabs move.
+    chrome.runtime.onMessage.addListener((message) => {
+      if (orphaned() || message?.type !== 'shortcutPosition') return;
+      marker.setPosition(message.position ?? null);
+    });
+
     chrome.runtime.sendMessage({ type: 'getShortcutPosition' }, (response) => {
       if (chrome.runtime.lastError || !response) return;
       marker.setPosition(response.position);

@@ -42,6 +42,15 @@
     return title;
   }
 
+  // [tabId, position] pairs to send for a window, given its tab ids in tab
+  // order and a Map of the position last pushed to each tab id.
+  function shortcutPositionPushes(tabIds, pushed) {
+    const positions = shortcutPositionsForWindow(tabIds.length);
+    return tabIds
+      .map((tabId, index) => [tabId, positions[index]])
+      .filter(([tabId, position]) => pushed.get(tabId) !== position);
+  }
+
   // Keeps one tab's title marked. The glue supplies title access and reports
   // the tab's shortcut position and every observed title change.
   function createTabMarker({ readTitle, writeTitle }) {
@@ -83,7 +92,10 @@
     return null;
   }
 
-  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker, bookmarkRenameDecision };
+  const api = {
+    shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker, shortcutPositionPushes,
+    bookmarkRenameDecision,
+  };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
