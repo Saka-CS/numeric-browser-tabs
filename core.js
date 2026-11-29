@@ -70,7 +70,20 @@
     };
   }
 
-  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker };
+  // Bookmark rename decision: the own title to rename a new bookmark to, or
+  // null to leave it alone.
+  function bookmarkRenameDecision(bookmark, openTabs) {
+    for (const tab of openTabs) {
+      const own = ownTitleOf(tab.title);
+      if (tab.url === bookmark.url && bookmark.title !== own
+          && ownTitleOf(bookmark.title) === own) {
+        return own;
+      }
+    }
+    return null;
+  }
+
+  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker, bookmarkRenameDecision };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

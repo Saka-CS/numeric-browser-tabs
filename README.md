@@ -39,6 +39,7 @@ browser.
   `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" and
   injects the content script into already-open (non-sleeping) tabs on install,
-  extension reload and browser start-up.
+  extension reload and browser start-up; renames new bookmarks of marked tabs
+  to their own title.
 - `content.js`: runs in each page's top frame and applies the mark.
 - `test/`: `node --test` suite for `core.js`.
