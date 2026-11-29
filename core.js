@@ -51,7 +51,37 @@
       .filter(([tabId, position]) => pushed.get(tabId) !== position);
   }
 
-  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf, shortcutPositionPushes };
+  // Keeps one tab's title marked. The glue supplies title access and reports
+  // the tab's shortcut position and every observed title change.
+  function createTabMarker({ readTitle, writeTitle }) {
+    let position = null;
+    let positionKnown = false;
+
+    // The single re-mark path: whatever the title is now, its unmarked text is
+    // the own title, and the mark for the current position is put back on it.
+    // A write that already matches is skipped, so the observer seeing the
+    // extension's own write ends here instead of looping.
+    function remark() {
+      if (!positionKnown) return;
+      const wanted = markTitle(readTitle(), position);
+      if (readTitle() !== wanted) writeTitle(wanted);
+    }
+
+    return {
+      setPosition(newPosition) {
+        position = newPosition;
+        positionKnown = true;
+        remark();
+      },
+      titleChanged() {
+        remark();
+      },
+    };
+  }
+
+  const api = {
+    shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker, shortcutPositionPushes,
+  };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
