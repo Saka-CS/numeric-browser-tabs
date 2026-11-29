@@ -38,6 +38,8 @@ browser.
   a classic content script, via `importScripts` in the service worker, and via
   `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" and
-  pushes new positions when tabs open, close, move or change windows.
+  pushes new positions when tabs open, close, move or change windows; injects
+  the content script into already-open (non-sleeping) tabs on install,
+  extension reload and browser start-up.
 - `content.js`: runs in each page's top frame and applies the mark.
 - `test/`: `node --test` suite for `core.js`.
