@@ -1,27 +1,31 @@
 // Background service worker (glue): the authority on shortcut positions.
 // Every decision lives in core.js; this file only talks to browser APIs.
+//
+// It keeps no memory of what it sent: after every tab event it sends each
+// affected tab its position, and the content script ignores a resend of the
+// position it already has. So a failed send, a sleeping worker or a tab
+// restored from the back/forward cache never leaves a stale mark behind.
 importScripts('core.js');
 
 const {
-  shortcutPositionsForWindow, shortcutPositionPushes, bookmarkRenameDecision,
+  shortcutPositionOf, isSleeping, tabUpdateNeedsPosition, bookmarkRenameDecision,
 } = self.NumericTabsCore;
 
-// Position last pushed (or answered) per tab id. Lost when the worker sleeps;
-// the next renumber then simply pushes every tab of the window again.
-const pushed = new Map();
-
-async function shortcutPositionOf(tab) {
-  const tabsInWindow = await chrome.tabs.query({ windowId: tab.windowId });
-  return shortcutPositionsForWindow(tabsInWindow.length)[tab.index] ?? null;
+async function tabCountOf(windowId) {
+  return (await chrome.tabs.query({ windowId })).length;
 }
 
+function sendShortcutPosition(tab, tabCount) {
+  const position = shortcutPositionOf(tab, tabCount);
+  // Unmarkable tabs (and tabs still loading) have no listener: ignore silently.
+  chrome.tabs.sendMessage(tab.id, { type: 'shortcutPosition', position }).catch(() => {});
+}
+
+// A content script asks on start and on a back/forward-cache restore.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== 'getShortcutPosition' || !sender.tab) return false;
-  shortcutPositionOf(sender.tab).then(
-    (position) => {
-      pushed.set(sender.tab.id, position);
-      sendResponse({ position });
-    },
+  tabCountOf(sender.tab.windowId).then(
+    (tabCount) => sendResponse({ position: shortcutPositionOf(sender.tab, tabCount) }),
     () => sendResponse({ position: null }),
   );
   return true; // respond asynchronously
@@ -40,30 +44,29 @@ chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 });
 
-// Push the new shortcut position to every tab of the window whose position changed.
-async function renumberWindow(windowId) {
+// Send every tab of the window its shortcut position.
+async function refreshShortcutPositions(windowId) {
   let tabs;
   try {
     tabs = await chrome.tabs.query({ windowId });
   } catch {
     return; // window already gone
   }
-  tabs.sort((a, b) => a.index - b.index);
-  for (const [tabId, position] of shortcutPositionPushes(tabs.map((t) => t.id), pushed)) {
-    pushed.set(tabId, position);
-    // Unmarkable tabs (and tabs still loading) have no listener: ignore silently.
-    chrome.tabs.sendMessage(tabId, { type: 'shortcutPosition', position }).catch(() => {});
-  }
+  for (const tab of tabs) sendShortcutPosition(tab, tabs.length);
 }
 
-chrome.tabs.onCreated.addListener((tab) => renumberWindow(tab.windowId));
+chrome.tabs.onCreated.addListener((tab) => refreshShortcutPositions(tab.windowId));
 chrome.tabs.onRemoved.addListener((tabId, { windowId, isWindowClosing }) => {
-  pushed.delete(tabId);
-  if (!isWindowClosing) renumberWindow(windowId);
+  if (!isWindowClosing) refreshShortcutPositions(windowId);
 });
-chrome.tabs.onMoved.addListener((tabId, { windowId }) => renumberWindow(windowId));
-chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => renumberWindow(oldWindowId));
-chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => renumberWindow(newWindowId));
+chrome.tabs.onMoved.addListener((tabId, { windowId }) => refreshShortcutPositions(windowId));
+chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => refreshShortcutPositions(oldWindowId));
+chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => refreshShortcutPositions(newWindowId));
+// Finished loading, or woke from sleep: only that tab needs its position.
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (!tabUpdateNeedsPosition(change)) return;
+  tabCountOf(tab.windowId).then((tabCount) => sendShortcutPosition(tab, tabCount), () => {});
+});
 
 // Tabs open before the extension could reach them (install, extension reload,
 // browser start-up) have no content script yet, so inject it. Sleeping tabs
@@ -73,7 +76,7 @@ async function injectIntoOpenTabs() {
   const tabs = await chrome.tabs.query({});
   await Promise.all(
     tabs
-      .filter((tab) => tab.id !== chrome.tabs.TAB_ID_NONE && !tab.discarded && tab.status !== 'unloaded')
+      .filter((tab) => tab.id !== chrome.tabs.TAB_ID_NONE && !isSleeping(tab))
       .map((tab) =>
         chrome.scripting
           .executeScript({ target: { tabId: tab.id }, files: ['core.js', 'content.js'] })

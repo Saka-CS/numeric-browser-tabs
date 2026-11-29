@@ -4,5 +4,5 @@ Chromium offers no API for an extension to set a tab's title, so the only way to
 
 ## Consequences
 
-- The mark becomes the page's actual title, so it leaks into history, session restore and OS window titles. Bookmarks are the one place we actively clean up: when a new bookmark's name equals the current (or immediately previous) marked title of an open tab with the same URL, it is renamed to that tab's own title. Bookmarks that match no open tab — synced, imported, or hand-named — are left alone.
+- The mark becomes the page's actual title, so it leaks into history, session restore and OS window titles. Bookmarks are the one place we actively clean up: when a new bookmark's name is an open tab's own title carrying any valid mark (not necessarily the tab's current one) and the tab has the same URL, it is renamed to that tab's own title. Bookmarks that match no open tab — synced, imported, or hand-named — are left alone.
 - Unmarkable tabs (pages that refuse content scripts) and sleeping tabs are unavoidable gaps.

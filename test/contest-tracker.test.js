@@ -2,31 +2,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createContestTracker } = require('../core.js');
-
-// A clock the test moves by hand, in milliseconds.
-function fakeClock() {
-  const clock = { time: 0 };
-  clock.now = () => clock.time;
-  return clock;
-}
+const { fakeClock, recordRemarks } = require('./fakes.js');
 
 test('10 re-marks within 2 seconds do not make a tab contested', () => {
   const clock = fakeClock();
   const tracker = createContestTracker({ now: clock.now });
-  for (let i = 0; i < 10; i++) {
-    tracker.recordRemark();
-    clock.time += 100;
-  }
+  recordRemarks(tracker, clock, 10);
   assert.equal(tracker.isContested(), false);
 });
 
 test('11 re-marks within 2 seconds make a tab contested', () => {
   const clock = fakeClock();
   const tracker = createContestTracker({ now: clock.now });
-  for (let i = 0; i < 11; i++) {
-    tracker.recordRemark();
-    clock.time += 100;
-  }
+  recordRemarks(tracker, clock, 11);
   assert.equal(tracker.isContested(), true);
 });
 
@@ -52,10 +40,7 @@ test('11 re-marks spread over 3 seconds do not make a tab contested', () => {
 
 function contestedTracker(clock) {
   const tracker = createContestTracker({ now: clock.now });
-  for (let i = 0; i < 11; i++) {
-    tracker.recordRemark();
-    clock.time += 100;
-  }
+  recordRemarks(tracker, clock, 11);
   return tracker;
 }
 

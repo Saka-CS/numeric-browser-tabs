@@ -127,66 +127,45 @@ test('with several tabs on one URL, a name matching none of them is left alone',
   assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
 });
 
-// Pushes: which tabs of a window need their shortcut position sent, given the
-// window's tab ids in order and the position last pushed to each tab.
-
-test('a window whose tabs were never pushed gets every shortcut position pushed', () => {
-  assert.deepEqual(core.shortcutPositionPushes(['a', 'b', 'c'], new Map()),
-    [['a', 1], ['b', 2], ['c', 3]]);
-});
-
-test('opening a tab in the middle pushes the new tab and shifts every later mark up by one', () => {
-  const pushed = new Map([['a', 1], ['b', 2], ['c', 3]]);
-  assert.deepEqual(core.shortcutPositionPushes(['a', 'new', 'b', 'c'], pushed),
-    [['new', 2], ['b', 3], ['c', 4]]);
-});
-
-test('closing a tab shifts every later mark down by one', () => {
-  const pushed = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 4]]);
-  assert.deepEqual(core.shortcutPositionPushes(['a', 'c', 'd'], pushed),
-    [['c', 2], ['d', 3]]);
-});
-
-test('moving a tab within a window pushes every tab whose position changed', () => {
-  const pushed = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5]]);
-  assert.deepEqual(core.shortcutPositionPushes(['a', 'd', 'b', 'c', 'e'], pushed),
-    [['d', 2], ['b', 3], ['c', 4]]);
-});
+// A tab's shortcut position, from its index and the number of tabs in its window.
 
 test('a tab dragged out into a new window becomes 1', () => {
-  const pushed = new Map([['moved', 3]]);
-  assert.deepEqual(core.shortcutPositionPushes(['moved'], pushed), [['moved', 1]]);
+  assert.equal(core.shortcutPositionOf({ index: 0 }, 1), 1);
 });
 
-test('a tab moved from position 1 to 12 of a 13-tab window loses its mark; the last tab keeps 9', () => {
-  const before = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12', 't13'];
-  const pushed = new Map(before.map((id, index) =>
-    [id, [1, 2, 3, 4, 5, 6, 7, 8, null, null, null, null, 9][index]]));
-  const after = ['t2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12', 't1', 't13'];
-  assert.deepEqual(core.shortcutPositionPushes(after, pushed), [
-    ['t2', 1], ['t3', 2], ['t4', 3], ['t5', 4], ['t6', 5], ['t7', 6], ['t8', 7], ['t9', 8],
-    ['t1', null],
-  ]);
+test('a tab moved to 12 of a 13-tab window has no shortcut position; the last tab keeps 9', () => {
+  assert.equal(core.shortcutPositionOf({ index: 11 }, 13), null);
+  assert.equal(core.shortcutPositionOf({ index: 12 }, 13), 9);
 });
 
-test('growing a window from 8 to 9 tabs gives the last tab 9; shrinking back restores its ordinary mark', () => {
-  const eight = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5], ['f', 6], ['g', 7], ['h', 8]]);
-  const nine = ['new', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-  assert.deepEqual(core.shortcutPositionPushes(nine, eight), [
-    ['new', 1], ['a', 2], ['b', 3], ['c', 4], ['d', 5], ['e', 6], ['f', 7], ['g', 8], ['h', 9],
-  ]);
-
-  const pushedAtNine = new Map(nine.map((id, index) => [id, index + 1]));
-  assert.deepEqual(
-    core.shortcutPositionPushes(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], pushedAtNine),
-    [['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', 5], ['f', 6], ['g', 7], ['h', 8]],
-  );
+test('growing a window from 8 to 9 tabs gives the last tab 9', () => {
+  assert.equal(core.shortcutPositionOf({ index: 7 }, 8), 8);
+  assert.equal(core.shortcutPositionOf({ index: 8 }, 9), 9);
 });
 
-test('a tab without a mark that stays without one is not pushed again', () => {
-  const ids = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11'];
-  const pushed = new Map(ids.map((id, index) =>
-    [id, [1, 2, 3, 4, 5, 6, 7, 8, null, null, 9][index]]));
-  assert.deepEqual(core.shortcutPositionPushes([...ids, 't12'], pushed),
-    [['t11', null], ['t12', 9]]);
+test('a tab outside its window\'s tab count has no shortcut position', () => {
+  assert.equal(core.shortcutPositionOf({ index: 3 }, 2), null);
+});
+
+// Sleeping tabs are never woken: no injection into them.
+
+test('a discarded or unloaded tab is sleeping; a loaded or loading tab is not', () => {
+  assert.equal(core.isSleeping({ discarded: true, status: 'complete' }), true);
+  assert.equal(core.isSleeping({ discarded: false, status: 'unloaded' }), true);
+  assert.equal(core.isSleeping({ discarded: false, status: 'complete' }), false);
+  assert.equal(core.isSleeping({ discarded: false, status: 'loading' }), false);
+});
+
+// Tab updates: which ones mean the tab should be sent its shortcut position.
+
+test('a tab that finished loading or woke from sleep is sent its shortcut position', () => {
+  assert.equal(core.tabUpdateNeedsPosition({ status: 'complete' }), true);
+  assert.equal(core.tabUpdateNeedsPosition({ discarded: false }), true);
+});
+
+test('title, favicon, loading-started and going-to-sleep updates send nothing', () => {
+  assert.equal(core.tabUpdateNeedsPosition({ title: '¹ GitHub' }), false);
+  assert.equal(core.tabUpdateNeedsPosition({ favIconUrl: 'https://x/f.ico' }), false);
+  assert.equal(core.tabUpdateNeedsPosition({ status: 'loading' }), false);
+  assert.equal(core.tabUpdateNeedsPosition({ discarded: true }), false);
 });
