@@ -52,29 +52,66 @@
   }
 
   // Keeps one tab's title marked. The glue supplies title access and reports
-  // the tab's shortcut position and every observed title change.
-  function createTabMarker({ readTitle, writeTitle }) {
+  // the tab's shortcut position and every observed title change. Re-marks the
+  // page forces are fed to a contest tracker; once the tab is contested it is
+  // left with its own title until its shortcut position changes.
+  function createTabMarker({ readTitle, writeTitle, now = Date.now }) {
     let position = null;
     let positionKnown = false;
+    const contest = createContestTracker({ now });
 
     // The single re-mark path: whatever the title is now, its unmarked text is
     // the own title, and the mark for the current position is put back on it.
     // A write that already matches is skipped, so the observer seeing the
     // extension's own write ends here instead of looping.
-    function remark() {
-      if (!positionKnown) return;
+    function remark(forcedByPage) {
+      if (!positionKnown || contest.isContested()) return;
       const wanted = markTitle(readTitle(), position);
-      if (readTitle() !== wanted) writeTitle(wanted);
+      if (readTitle() === wanted) return;
+      if (forcedByPage) {
+        contest.recordRemark();
+        if (contest.isContested()) {
+          const own = ownTitleOf(readTitle());
+          if (readTitle() !== own) writeTitle(own);
+          return;
+        }
+      }
+      writeTitle(wanted);
     }
 
     return {
       setPosition(newPosition) {
+        // Only a different position earns a fresh attempt; a resend of the
+        // same one (the background waking up) does not.
+        if (positionKnown && newPosition !== position) contest.reset();
         position = newPosition;
         positionKnown = true;
-        remark();
+        remark(false);
       },
       titleChanged() {
-        remark();
+        remark(true);
+      },
+    };
+  }
+
+  // Counts re-marks the page forced. More than `limit` within `windowMs`
+  // makes the tab contested, and it stays contested until reset().
+  function createContestTracker({ now, limit = 10, windowMs = 2000 }) {
+    let remarks = [];
+    let contested = false;
+    return {
+      recordRemark() {
+        const time = now();
+        remarks = remarks.filter((at) => time - at < windowMs);
+        remarks.push(time);
+        if (remarks.length > limit) contested = true;
+      },
+      isContested() {
+        return contested;
+      },
+      reset() {
+        remarks = [];
+        contested = false;
       },
     };
   }
@@ -94,7 +131,7 @@
 
   const api = {
     shortcutPositionsForWindow, markTitle, ownTitleOf, createTabMarker, shortcutPositionPushes,
-    bookmarkRenameDecision,
+    bookmarkRenameDecision, createContestTracker,
   };
 
   if (typeof module === 'object' && module.exports) {
