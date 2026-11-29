@@ -42,7 +42,16 @@
     return title;
   }
 
-  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf };
+  // [tabId, position] pairs to send for a window, given its tab ids in tab
+  // order and a Map of the position last pushed to each tab id.
+  function shortcutPositionPushes(tabIds, pushed) {
+    const positions = shortcutPositionsForWindow(tabIds.length);
+    return tabIds
+      .map((tabId, index) => [tabId, positions[index]])
+      .filter(([tabId, position]) => pushed.get(tabId) !== position);
+  }
+
+  const api = { shortcutPositionsForWindow, markTitle, ownTitleOf, shortcutPositionPushes };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
