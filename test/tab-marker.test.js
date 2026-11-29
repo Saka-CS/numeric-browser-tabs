@@ -164,3 +164,15 @@ test('an answer to an older request is ignored once a newer request was answered
   older(1);
   assert.equal(page.title, '⁴ Docs');
 });
+
+test('a page with no title yet is left alone, then marked once its own title arrives', () => {
+  // Writing a mark before the page has a <title> makes the browser create a
+  // stray <title> that shadows the page's real one (amazon.sa showed "² ²").
+  const page = fakePage('');
+  page.marker.setPosition(2);
+  page.marker.titleChanged();
+  assert.deepEqual(page.writes, []);
+  page.title = 'Real Title';
+  page.marker.titleChanged();
+  assert.equal(page.title, '² Real Title');
+});
