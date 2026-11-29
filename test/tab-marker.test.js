@@ -1,17 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createTabMarker, ownTitleOf } = require('../core.js');
-
-// A stand-in for the page's document.title, recording every write the marker makes.
-function fakePage(initialTitle) {
-  const page = { title: initialTitle, writes: [] };
-  page.marker = createTabMarker({
-    readTitle: () => page.title,
-    writeTitle: (title) => { page.title = title; page.writes.push(title); },
-  });
-  return page;
-}
+const { fakeClock, fakePage } = require('./fakes.js');
 
 test('a page that rewrites its own title gets the mark reapplied to the new title', () => {
   const page = fakePage('(3) Slack');
@@ -58,10 +48,7 @@ test('a page that changes its title every second always shows the mark and its l
 
 test('two markers on the same page (content script injected twice) settle without stacking or fighting', () => {
   const page = fakePage('Wiki');
-  const second = createTabMarker({
-    readTitle: () => page.title,
-    writeTitle: (title) => { page.title = title; page.writes.push(title); },
-  });
+  const second = page.addMarker();
   page.marker.setPosition(4);
   second.setPosition(4);
   page.title = 'Wiki - edited';
@@ -80,52 +67,28 @@ test('a page that starts with no title and adds one later gets marked', () => {
   assert.equal(page.title, '¹ Late title');
 });
 
-function fakeClock() {
-  const clock = { time: 0 };
-  clock.now = () => clock.time;
-  return clock;
-}
-
-// A page that undoes the mark straight after every write, as a hostile page
-// does. Each fight() is one round: the page strips the mark, the observer
-// reports it, and 50 ms pass.
-function fightingPage(initialTitle, clock) {
-  const page = { title: initialTitle, writes: [], fighting: true };
-  page.marker = createTabMarker({
-    readTitle: () => page.title,
-    writeTitle: (title) => { page.title = title; page.writes.push(title); },
-    now: clock.now,
-  });
-  page.fight = () => {
-    if (page.fighting) page.title = ownTitleOf(page.title);
-    page.marker.titleChanged();
-    clock.time += 50;
-  };
-  return page;
-}
-
 test('a page that strips the mark every time is left with its own title and no more writes', () => {
   const clock = fakeClock();
-  const page = fightingPage('Hostile', clock);
+  const page = fakePage('Fights back', { clock });
   page.marker.setPosition(2);
   for (let i = 0; i < 40; i++) page.fight();
-  assert.equal(page.title, 'Hostile');
+  assert.equal(page.title, 'Fights back');
   const writesSoFar = page.writes.length;
   assert.ok(writesSoFar <= 12, `expected about 11 writes, got ${writesSoFar}`);
   for (let i = 0; i < 40; i++) page.fight();
   assert.equal(page.writes.length, writesSoFar);
-  assert.equal(page.title, 'Hostile');
+  assert.equal(page.title, 'Fights back');
 });
 
 test('moving a contested tab gives it one fresh attempt, and it is contested again if the page keeps fighting', () => {
   const clock = fakeClock();
-  const page = fightingPage('Hostile', clock);
+  const page = fakePage('Fights back', { clock });
   page.marker.setPosition(2);
   for (let i = 0; i < 40; i++) page.fight();
   page.marker.setPosition(5);
-  assert.equal(page.title, '⁵ Hostile');
+  assert.equal(page.title, '⁵ Fights back');
   for (let i = 0; i < 40; i++) page.fight();
-  assert.equal(page.title, 'Hostile');
+  assert.equal(page.title, 'Fights back');
   const writesSoFar = page.writes.length;
   for (let i = 0; i < 40; i++) page.fight();
   assert.equal(page.writes.length, writesSoFar);
@@ -133,18 +96,18 @@ test('moving a contested tab gives it one fresh attempt, and it is contested aga
 
 test('a resend of the same shortcut position does not give a contested tab a fresh attempt', () => {
   const clock = fakeClock();
-  const page = fightingPage('Hostile', clock);
+  const page = fakePage('Fights back', { clock });
   page.marker.setPosition(2);
   for (let i = 0; i < 40; i++) page.fight();
   const writesSoFar = page.writes.length;
   page.marker.setPosition(2);
-  assert.equal(page.title, 'Hostile');
+  assert.equal(page.title, 'Fights back');
   assert.equal(page.writes.length, writesSoFar);
 });
 
 test('a contested page that stops fighting and is then moved is marked normally again', () => {
   const clock = fakeClock();
-  const page = fightingPage('Calm now', clock);
+  const page = fakePage('Calm now', { clock });
   page.marker.setPosition(2);
   for (let i = 0; i < 40; i++) page.fight();
   page.fighting = false;
@@ -155,7 +118,7 @@ test('a contested page that stops fighting and is then moved is marked normally 
 
 test('a page that rewrites its title once a second for a minute stays marked', () => {
   const clock = fakeClock();
-  const page = fightingPage('0s', clock);
+  const page = fakePage('0s', { clock });
   page.fighting = false;
   page.marker.setPosition(1);
   for (let s = 1; s <= 60; s++) {
@@ -164,4 +127,40 @@ test('a page that rewrites its title once a second for a minute stays marked', (
     clock.time += 1000;
   }
   assert.equal(page.title, '¹ 60s');
+});
+
+// Asking for the shortcut position (on start, and again on a back/forward-cache
+// restore) races with pushes: the answer may have been worked out before a
+// move whose push has already arrived.
+
+test('an answer to a request is applied when no push arrived since the request', () => {
+  const page = fakePage('Docs');
+  const answer = page.marker.requestPosition();
+  answer(3);
+  assert.equal(page.title, '³ Docs');
+});
+
+test('an answer that arrives after a newer push is ignored', () => {
+  const page = fakePage('Docs');
+  const answer = page.marker.requestPosition();
+  page.marker.setPosition(5);
+  answer(2);
+  assert.equal(page.title, '⁵ Docs');
+});
+
+test('a page restored from the back/forward cache after its tab moved takes the new position', () => {
+  const page = fakePage('Docs');
+  page.marker.setPosition(2);
+  const answer = page.marker.requestPosition();
+  answer(6);
+  assert.equal(page.title, '⁶ Docs');
+});
+
+test('an answer to an older request is ignored once a newer request was answered', () => {
+  const page = fakePage('Docs');
+  const older = page.marker.requestPosition();
+  const newer = page.marker.requestPosition();
+  newer(4);
+  older(1);
+  assert.equal(page.title, '⁴ Docs');
 });
