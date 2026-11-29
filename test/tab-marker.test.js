@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createTabMarker } = require('../core.js');
+const { createTabMarker, ownTitleOf } = require('../core.js');
 
 // A stand-in for the page's document.title, recording every write the marker makes.
 function fakePage(initialTitle) {
@@ -78,4 +78,90 @@ test('a page that starts with no title and adds one later gets marked', () => {
   page.title = 'Late title';
   page.marker.titleChanged();
   assert.equal(page.title, '¹ Late title');
+});
+
+function fakeClock() {
+  const clock = { time: 0 };
+  clock.now = () => clock.time;
+  return clock;
+}
+
+// A page that undoes the mark straight after every write, as a hostile page
+// does. Each fight() is one round: the page strips the mark, the observer
+// reports it, and 50 ms pass.
+function fightingPage(initialTitle, clock) {
+  const page = { title: initialTitle, writes: [], fighting: true };
+  page.marker = createTabMarker({
+    readTitle: () => page.title,
+    writeTitle: (title) => { page.title = title; page.writes.push(title); },
+    now: clock.now,
+  });
+  page.fight = () => {
+    if (page.fighting) page.title = ownTitleOf(page.title);
+    page.marker.titleChanged();
+    clock.time += 50;
+  };
+  return page;
+}
+
+test('a page that strips the mark every time is left with its own title and no more writes', () => {
+  const clock = fakeClock();
+  const page = fightingPage('Hostile', clock);
+  page.marker.setPosition(2);
+  for (let i = 0; i < 40; i++) page.fight();
+  assert.equal(page.title, 'Hostile');
+  const writesSoFar = page.writes.length;
+  assert.ok(writesSoFar <= 12, `expected about 11 writes, got ${writesSoFar}`);
+  for (let i = 0; i < 40; i++) page.fight();
+  assert.equal(page.writes.length, writesSoFar);
+  assert.equal(page.title, 'Hostile');
+});
+
+test('moving a contested tab gives it one fresh attempt, and it is contested again if the page keeps fighting', () => {
+  const clock = fakeClock();
+  const page = fightingPage('Hostile', clock);
+  page.marker.setPosition(2);
+  for (let i = 0; i < 40; i++) page.fight();
+  page.marker.setPosition(5);
+  assert.equal(page.title, '⁵ Hostile');
+  for (let i = 0; i < 40; i++) page.fight();
+  assert.equal(page.title, 'Hostile');
+  const writesSoFar = page.writes.length;
+  for (let i = 0; i < 40; i++) page.fight();
+  assert.equal(page.writes.length, writesSoFar);
+});
+
+test('a resend of the same shortcut position does not give a contested tab a fresh attempt', () => {
+  const clock = fakeClock();
+  const page = fightingPage('Hostile', clock);
+  page.marker.setPosition(2);
+  for (let i = 0; i < 40; i++) page.fight();
+  const writesSoFar = page.writes.length;
+  page.marker.setPosition(2);
+  assert.equal(page.title, 'Hostile');
+  assert.equal(page.writes.length, writesSoFar);
+});
+
+test('a contested page that stops fighting and is then moved is marked normally again', () => {
+  const clock = fakeClock();
+  const page = fightingPage('Calm now', clock);
+  page.marker.setPosition(2);
+  for (let i = 0; i < 40; i++) page.fight();
+  page.fighting = false;
+  page.marker.setPosition(3);
+  for (let i = 0; i < 40; i++) page.fight();
+  assert.equal(page.title, '³ Calm now');
+});
+
+test('a page that rewrites its title once a second for a minute stays marked', () => {
+  const clock = fakeClock();
+  const page = fightingPage('0s', clock);
+  page.fighting = false;
+  page.marker.setPosition(1);
+  for (let s = 1; s <= 60; s++) {
+    page.title = `${s}s`;
+    page.marker.titleChanged();
+    clock.time += 1000;
+  }
+  assert.equal(page.title, '¹ 60s');
 });
