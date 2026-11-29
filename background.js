@@ -8,15 +8,22 @@
 importScripts('core.js');
 
 const {
-  shortcutPositionOf, isSleeping, tabUpdateNeedsPosition, bookmarkRenameDecision,
+  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, bookmarkRenameDecision,
 } = self.NumericTabsCore;
 
-async function tabCountOf(windowId) {
-  return (await chrome.tabs.query({ windowId })).length;
+// The window's tabs and their shortcut positions (by tab id) from one
+// snapshot. Tabs inside a collapsed group are hidden from Ctrl+digit, so they
+// are not counted.
+async function positionsOfWindow(windowId) {
+  const [tabs, collapsedGroups] = await Promise.all([
+    chrome.tabs.query({ windowId }),
+    chrome.tabGroups.query({ windowId, collapsed: true }),
+  ]);
+  return { tabs, positions: shortcutPositionsByTabId(tabs, collapsedGroups.map((group) => group.id)) };
 }
 
-function sendShortcutPosition(tab, tabCount) {
-  const position = shortcutPositionOf(tab, tabCount);
+function sendShortcutPosition(tab, positions) {
+  const position = positions.get(tab.id) ?? null;
   // Unmarkable tabs (and tabs still loading) have no listener: ignore silently.
   chrome.tabs.sendMessage(tab.id, { type: 'shortcutPosition', position }).catch(() => {});
 }
@@ -24,8 +31,8 @@ function sendShortcutPosition(tab, tabCount) {
 // A content script asks on start and on a back/forward-cache restore.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== 'getShortcutPosition' || !sender.tab) return false;
-  tabCountOf(sender.tab.windowId).then(
-    (tabCount) => sendResponse({ position: shortcutPositionOf(sender.tab, tabCount) }),
+  positionsOfWindow(sender.tab.windowId).then(
+    ({ positions }) => sendResponse({ position: positions.get(sender.tab.id) ?? null }),
     () => sendResponse({ position: null }),
   );
   return true; // respond asynchronously
@@ -46,13 +53,13 @@ chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
 
 // Send every tab of the window its shortcut position.
 async function refreshShortcutPositions(windowId) {
-  let tabs;
+  let snapshot;
   try {
-    tabs = await chrome.tabs.query({ windowId });
+    snapshot = await positionsOfWindow(windowId);
   } catch {
     return; // window already gone
   }
-  for (const tab of tabs) sendShortcutPosition(tab, tabs.length);
+  for (const tab of snapshot.tabs) sendShortcutPosition(tab, snapshot.positions);
 }
 
 chrome.tabs.onCreated.addListener((tab) => refreshShortcutPositions(tab.windowId));
@@ -63,10 +70,17 @@ chrome.tabs.onMoved.addListener((tabId, { windowId }) => refreshShortcutPosition
 chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => refreshShortcutPositions(oldWindowId));
 chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => refreshShortcutPositions(newWindowId));
 // Finished loading, or woke from sleep: only that tab needs its position.
+// Grouping or ungrouping a tab changes whether it counts, so it moves everyone.
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (!tabUpdateNeedsPosition(change)) return;
-  tabCountOf(tab.windowId).then((tabCount) => sendShortcutPosition(tab, tabCount), () => {});
+  if ('groupId' in change) {
+    refreshShortcutPositions(tab.windowId);
+  } else if (tabUpdateNeedsPosition(change)) {
+    positionsOfWindow(tab.windowId).then(
+      ({ positions }) => sendShortcutPosition(tab, positions), () => {});
+  }
 });
+// Collapsing or expanding a group hides or reveals its tabs, shifting everyone.
+chrome.tabGroups.onUpdated.addListener((group) => refreshShortcutPositions(group.windowId));
 
 // Tabs open before the extension could reach them (install, extension reload,
 // browser start-up) have no content script yet, so inject it. Sleeping tabs

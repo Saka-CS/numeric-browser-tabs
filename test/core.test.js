@@ -127,24 +127,25 @@ test('with several tabs on one URL, a name matching none of them is left alone',
   assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
 });
 
-// A tab's shortcut position, from its index and the number of tabs in its window.
+// A tab's shortcut position, from its place among its window's visible tabs.
+function positionsOfPlainTabs(count) {
+  const tabs = Array.from({ length: count }, (_, i) => ({ id: i, index: i, groupId: -1 }));
+  return core.shortcutPositionsByTabId(tabs, []);
+}
 
 test('a tab dragged out into a new window becomes 1', () => {
-  assert.equal(core.shortcutPositionOf({ index: 0 }, 1), 1);
+  assert.equal(positionsOfPlainTabs(1).get(0), 1);
 });
 
 test('a tab moved to 12 of a 13-tab window has no shortcut position; the last tab keeps 9', () => {
-  assert.equal(core.shortcutPositionOf({ index: 11 }, 13), null);
-  assert.equal(core.shortcutPositionOf({ index: 12 }, 13), 9);
+  const positions = positionsOfPlainTabs(13);
+  assert.equal(positions.get(11), null);
+  assert.equal(positions.get(12), 9);
 });
 
 test('growing a window from 8 to 9 tabs gives the last tab 9', () => {
-  assert.equal(core.shortcutPositionOf({ index: 7 }, 8), 8);
-  assert.equal(core.shortcutPositionOf({ index: 8 }, 9), 9);
-});
-
-test('a tab outside its window\'s tab count has no shortcut position', () => {
-  assert.equal(core.shortcutPositionOf({ index: 3 }, 2), null);
+  assert.equal(positionsOfPlainTabs(8).get(7), 8);
+  assert.equal(positionsOfPlainTabs(9).get(8), 9);
 });
 
 // Sleeping tabs are never woken: no injection into them.
@@ -168,4 +169,28 @@ test('title, favicon, loading-started and going-to-sleep updates send nothing', 
   assert.equal(core.tabUpdateNeedsPosition({ favIconUrl: 'https://x/f.ico' }), false);
   assert.equal(core.tabUpdateNeedsPosition({ status: 'loading' }), false);
   assert.equal(core.tabUpdateNeedsPosition({ discarded: true }), false);
+});
+
+test('tabs in a collapsed group carry no position and are not counted', () => {
+  const tabs = [
+    { id: 10, index: 0, groupId: -1 },
+    { id: 11, index: 1, groupId: 5 },
+    { id: 12, index: 2, groupId: 5 },
+    { id: 13, index: 3, groupId: -1 },
+  ];
+  const positions = core.shortcutPositionsByTabId(tabs, [5]);
+  assert.deepEqual([...positions], [[10, 1], [11, null], [12, null], [13, 2]]);
+});
+
+test('tabs in an expanded group are counted like any other', () => {
+  const tabs = [{ id: 1, index: 0, groupId: 5 }, { id: 2, index: 1, groupId: -1 }];
+  assert.deepEqual([...core.shortcutPositionsByTabId(tabs, [])], [[1, 1], [2, 2]]);
+});
+
+test('the last visible tab gets 9 when collapsed tabs are skipped', () => {
+  const tabs = Array.from({ length: 12 }, (_, i) => ({ id: i, index: i, groupId: i >= 2 && i < 5 ? 7 : -1 }));
+  const positions = core.shortcutPositionsByTabId(tabs, [7]);
+  assert.equal(positions.get(11), 9);
+  assert.equal(positions.get(3), null);
+  assert.equal(positions.get(5), 3);
 });

@@ -23,9 +23,18 @@
     return positions;
   }
 
-  // Shortcut position of one tab, given its window's tab count (or null).
-  function shortcutPositionOf(tab, tabCount) {
-    return shortcutPositionsForWindow(tabCount)[tab.index] ?? null;
+  // Shortcut position (or null) for each tab of a window, as a Map by tab id.
+  // Ctrl+digit skips tabs hidden in a collapsed group, so they are left out of
+  // the count: they carry no position and the visible tabs number among
+  // themselves.
+  function shortcutPositionsByTabId(tabs, collapsedGroupIds) {
+    const collapsed = new Set(collapsedGroupIds);
+    const ordered = [...tabs].sort((a, b) => a.index - b.index);
+    const visible = ordered.filter((tab) => !collapsed.has(tab.groupId));
+    const positions = shortcutPositionsForWindow(visible.length);
+    const byTabId = new Map(ordered.map((tab) => [tab.id, null]));
+    visible.forEach((tab, i) => byTabId.set(tab.id, positions[i]));
+    return byTabId;
   }
 
   // A sleeping tab is never woken just to be marked.
@@ -157,7 +166,7 @@
   }
 
   const api = {
-    shortcutPositionsForWindow, shortcutPositionOf, isSleeping, tabUpdateNeedsPosition,
+    shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
     markTitle, ownTitleOf, createTabMarker, bookmarkRenameDecision, createContestTracker,
   };
 

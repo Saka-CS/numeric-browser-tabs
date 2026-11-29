@@ -3,7 +3,7 @@
   "name": "Numeric Browser Tabs",
   "version": "0.1.0",
   "description": "Marks each tab's title with the Ctrl+digit shortcut that selects it.",
-  "permissions": ["tabs", "scripting", "bookmarks"],
+  "permissions": ["tabs", "scripting", "bookmarks", "tabGroups"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js"
