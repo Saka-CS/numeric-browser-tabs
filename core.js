@@ -86,6 +86,10 @@
     // the observer seeing the extension's own write ends there, not looping).
     function pendingWrite(current) {
       if (!positionKnown || contest.isContested()) return null;
+      // A page with no title yet has nothing to mark. Writing one anyway makes
+      // the browser create a <title> ahead of the page's own, which then
+      // shadows it; the mark goes on once the page sets a title.
+      if (ownTitleOf(current) === '') return null;
       const wanted = markTitle(current, position);
       return current === wanted ? null : wanted;
     }
