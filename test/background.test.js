@@ -122,13 +122,12 @@ test('a new bookmark starting with a superscript digit but no space after it is 
   assert.equal(browser.titleOf(id), '²Notes');
 });
 
-// A mark is put on a title, never on an empty one, so a name that is only a
-// mark did not come from a tab; stripping it would leave the bookmark nameless.
-test('a new bookmark named only a mark is left alone', async () => {
+// The browser shows a nameless bookmark by its URL, which beats a stray mark.
+test('a new bookmark named only a mark is left with no name', async () => {
   const browser = loadBackground([]);
   const id = browser.create('³ ', 'https://notes.example.com/');
   await browser.settle();
-  assert.equal(browser.titleOf(id), '³ ');
+  assert.equal(browser.titleOf(id), '');
 });
 
 test('a new folder whose name starts with a mark is left alone', async () => {
