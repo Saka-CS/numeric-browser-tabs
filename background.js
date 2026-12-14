@@ -8,7 +8,7 @@
 importScripts('core.js');
 
 const {
-  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkTitle,
+  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
   bookmarkRenameDecision,
 } = self.NumericTabsCore;
 
@@ -44,10 +44,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ignored.
 //
 // Every new bookmark loses a leading mark, whether or not an open tab matches,
-// so synced and imported ones are cleaned up too.
+// so synced and imported ones are cleaned up too. The strip fires onChanged
+// with an unmarked name, which the rename rule below leaves alone.
 async function stripMarkFromNewBookmark(id, { title, url }) {
   if (!url) return;
-  const newTitle = newBookmarkTitle(title);
+  const newTitle = newBookmarkDecision(title);
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
