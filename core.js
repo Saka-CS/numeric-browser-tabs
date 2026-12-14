@@ -156,8 +156,8 @@
     };
   }
 
-  // Bookmark rename decision: the own title to rename a new bookmark to, or
-  // null to leave it alone.
+  // Bookmark rename decision: the own title to rename a bookmark to when it
+  // is created or renamed, or null to leave it alone.
   function bookmarkRenameDecision(bookmark, openTabs) {
     for (const tab of openTabs) {
       const own = ownTitleOf(tab.title);
