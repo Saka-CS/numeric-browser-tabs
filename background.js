@@ -38,18 +38,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // respond asynchronously
 });
 
-// Bookmarks are saved under the own title (ADR-0001). Only new bookmarks are
-// considered; later renames (onChanged) are never touched. Stateless, so it
+// Bookmarks are saved under the own title (ADR-0001), whenever a bookmark gets
+// a name: on creation and on every rename. Renames matter because the Ctrl+D /
+// star bubble creates the bookmark, then writes its Name field (filled with
+// the marked title when it opened) back when it closes. Our own rename fires
+// onChanged too, but with the own title, so it ends there. Stateless, so it
 // works however often the service worker is suspended.
-chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
-  if (!bookmark.url) return; // folders
+async function renameBookmarkToOwnTitle(id, { title, url }) {
+  // Folders have no URL; a change event that doesn't touch the name has no title.
+  if (!url || title === undefined) return;
   const openTabs = await chrome.tabs.query({});
   const newTitle = bookmarkRenameDecision(
-    { title: bookmark.title, url: bookmark.url },
+    { title, url },
     openTabs.map((tab) => ({ url: tab.url, title: tab.title ?? '' })),
   );
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
-});
+}
+
+chrome.bookmarks.onCreated.addListener(renameBookmarkToOwnTitle);
+chrome.bookmarks.onChanged.addListener(renameBookmarkToOwnTitle);
 
 // Send every tab of the window its shortcut position.
 async function refreshShortcutPositions(windowId) {

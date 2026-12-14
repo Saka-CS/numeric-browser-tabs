@@ -28,9 +28,10 @@ see re-marked.
 node --test
 ```
 
-The tests cover `core.js`, the pure module that holds every marking decision.
-`background.js` and `content.js` are thin glue and are checked by hand in the
-browser.
+The tests cover `core.js`, the pure module that holds every marking decision,
+and `background.js`'s bookmark handling against a fake browser. The rest of
+`background.js` and all of `content.js` are thin glue and are checked by hand
+in the browser.
 
 ## Files
 
@@ -40,7 +41,9 @@ browser.
 - `background.js`: service worker; answers "what is my shortcut position?" and
   pushes new positions when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
-  extension reload and browser start-up; renames new bookmarks of marked tabs
-  to their own title.
+  extension reload and browser start-up; renames bookmarks of marked tabs to
+  their own title, on creation and on every rename (the Ctrl+D bubble writes
+  the marked name back when it closes).
 - `content.js`: runs in each page's top frame and applies the mark.
-- `test/`: `node --test` suite for `core.js`.
+- `test/`: `node --test` suite for `core.js`, plus `background.js` bookmark
+  handling against a fake browser.
