@@ -137,6 +137,47 @@ test('a new folder whose name starts with a mark is left alone', async () => {
   assert.equal(browser.titleOf(id), '⁴ Reading');
 });
 
+// Only digits 1-9 make a mark: Ctrl+digit has no 0.
+test('a new bookmark starting with a superscript zero is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('⁰ Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '⁰ Notes');
+});
+
+test('a new bookmark with a non-breaking space after the superscript digit is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('¹ Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '¹ Notes');
+});
+
+test('a new bookmark with a mark later in its name is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('Notes ¹ more', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'Notes ¹ more');
+});
+
+// One mark is stripped, and the strip's own onChanged is a rename the
+// rename rule leaves alone, so a second leading mark stays.
+test('a new bookmark with two leading marks loses only the first', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('¹ ² Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '² Notes');
+});
+
+// A sync or import lands many bookmarks at once.
+test('many marked bookmarks created at once all lose their marks', async () => {
+  const browser = loadBackground([]);
+  const digits = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+  const ids = Array.from({ length: 50 }, (_, i) =>
+    browser.create(`${digits[i % 9]} Synced ${i}`, `https://synced${i}.example.com/`));
+  await browser.settle();
+  ids.forEach((id, i) => assert.equal(browser.titleOf(id), `Synced ${i}`));
+});
+
 // Only new bookmarks lose any mark; a rename is cleaned up only when it
 // gives an open tab's marked title (the Ctrl+D bubble's write-back).
 test('an existing bookmark renamed to a marked name matching no open tab is left alone', async () => {
@@ -166,4 +207,14 @@ test('an old bookmark renamed by hand to a marked tab title gets the own title',
   browser.rename(id, '⁷ Example Domain');
   await browser.settle();
   assert.equal(browser.titleOf(id), 'Example Domain');
+});
+
+// #8's rule needs the same URL as well as the open tab's marked title.
+test('a bookmark renamed to a marked tab title under a different URL is left alone', async () => {
+  const browser = loadBackground(markedTabs);
+  const id = browser.create('Other', 'https://other.example.com/');
+  await browser.settle();
+  browser.rename(id, '² Example Domain');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '² Example Domain');
 });
