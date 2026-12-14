@@ -8,7 +8,8 @@
 importScripts('core.js');
 
 const {
-  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, bookmarkRenameDecision,
+  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkTitle,
+  bookmarkRenameDecision,
 } = self.NumericTabsCore;
 
 // The window's tabs and their shortcut positions (by tab id) from one
@@ -38,14 +39,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // respond asynchronously
 });
 
-// Bookmarks are saved under the own title (ADR-0001), whenever a bookmark gets
-// a name: on creation and on every rename. Renames matter because the Ctrl+D /
-// star bubble creates the bookmark, then writes its Name field (filled with
-// the marked title when it opened) back when it closes. Our own rename fires
-// onChanged too, but with the own title, so it ends there. Stateless, so it
-// works however often the service worker is suspended.
+// Bookmarks are saved without a mark (ADR-0001). Stateless, so it works
+// however often the service worker is suspended. Folders have no URL and are
+// ignored.
+//
+// Every new bookmark loses a leading mark, whether or not an open tab matches,
+// so synced and imported ones are cleaned up too.
+async function stripMarkFromNewBookmark(id, { title, url }) {
+  if (!url) return;
+  const newTitle = newBookmarkTitle(title);
+  if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
+}
+
+// A rename is cleaned up only when it gives an open tab's marked title: the
+// Ctrl+D / star bubble creates the bookmark, then writes its Name field
+// (filled with the marked title when it opened) back when it closes. Our own
+// rename fires onChanged too, but with the own title, so it ends there.
 async function renameBookmarkToOwnTitle(id, { title, url }) {
-  // Folders have no URL; a change event that doesn't touch the name has no title.
+  // A change event that doesn't touch the name has no title.
   if (!url || title === undefined) return;
   const openTabs = await chrome.tabs.query({});
   const newTitle = bookmarkRenameDecision(
@@ -55,7 +66,7 @@ async function renameBookmarkToOwnTitle(id, { title, url }) {
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
-chrome.bookmarks.onCreated.addListener(renameBookmarkToOwnTitle);
+chrome.bookmarks.onCreated.addListener(stripMarkFromNewBookmark);
 chrome.bookmarks.onChanged.addListener(renameBookmarkToOwnTitle);
 
 // Send every tab of the window its shortcut position.

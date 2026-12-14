@@ -41,9 +41,11 @@ in the browser.
 - `background.js`: service worker; answers "what is my shortcut position?" and
   pushes new positions when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
-  extension reload and browser start-up; renames bookmarks of marked tabs to
-  their own title, on creation and on every rename (the Ctrl+D bubble writes
-  the marked name back when it closes).
+  extension reload and browser start-up; strips the mark from every new
+  bookmark (synced and imported ones too, whether or not a tab matches), and
+  renames a bookmark back to its tab's own title when a rename gives it an
+  open tab's marked title (the Ctrl+D bubble writes the marked name back when
+  it closes). Other renames are left alone.
 - `content.js`: runs in each page's top frame and applies the mark.
 - `test/`: `node --test` suite for `core.js`, plus `background.js` bookmark
   handling against a fake browser.

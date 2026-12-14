@@ -52,7 +52,8 @@ function loadBackground(openTabs) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8'), context);
 
   return {
-    // The browser saving a new bookmark (Ctrl+D, star, manager...).
+    // The browser saving a new bookmark (Ctrl+D, star, manager...), or a
+    // folder when url is undefined.
     create(title, url) {
       const id = String(nextId++);
       bookmarks.set(id, { id, title, url });
@@ -89,9 +90,59 @@ test('the Ctrl+D bubble writing the marked title back on close is renamed again'
   assert.equal(browser.titleOf(id), 'Example Domain');
 });
 
-test('a bookmark named by hand that matches no open tab is left alone', async () => {
+// Every new bookmark loses a leading mark, matching tab or not (issue #9):
+// synced, imported and hand-named bookmarks included.
+test('a new marked bookmark that matches no open tab loses its mark', async () => {
   const browser = loadBackground(markedTabs);
   const id = browser.create('¹ Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'Notes');
+});
+
+test('a new bookmark loses a leading mark of every digit 1-9', async () => {
+  for (const digit of ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹']) {
+    const browser = loadBackground([]);
+    const id = browser.create(`${digit} Notes`, 'https://notes.example.com/');
+    await browser.settle();
+    assert.equal(browser.titleOf(id), 'Notes', `mark ${digit}`);
+  }
+});
+
+test('a new bookmark with no mark is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'Notes');
+});
+
+test('a new bookmark starting with a superscript digit but no space after it is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('²Notes', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '²Notes');
+});
+
+// A mark is put on a title, never on an empty one, so a name that is only a
+// mark did not come from a tab; stripping it would leave the bookmark nameless.
+test('a new bookmark named only a mark is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('³ ', 'https://notes.example.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '³ ');
+});
+
+test('a new folder whose name starts with a mark is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('⁴ Reading', undefined);
+  await browser.settle();
+  assert.equal(browser.titleOf(id), '⁴ Reading');
+});
+
+// Only new bookmarks lose any mark; a rename is cleaned up only when it
+// gives an open tab's marked title (the Ctrl+D bubble's write-back).
+test('an existing bookmark renamed to a marked name matching no open tab is left alone', async () => {
+  const browser = loadBackground(markedTabs);
+  const id = browser.create('Notes', 'https://notes.example.com/');
   await browser.settle();
   browser.rename(id, '¹ Notes');
   await browser.settle();
