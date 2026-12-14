@@ -160,10 +160,10 @@
   // to leave it alone. Any leading mark is stripped, whether or not an open tab
   // matches: nobody types a mark by hand, so a marked name
   // came from a marked tab (here, or synced or imported from elsewhere). A
-  // name that is only a mark is left alone: marks only go on non-empty titles.
+  // name that is only a mark is stripped to no name at all.
   function newBookmarkDecision(title) {
     const own = ownTitleOf(title);
-    return own === title || own === '' ? null : own;
+    return own === title ? null : own;
   }
 
   // Bookmark rename decision: the own title to rename a bookmark to when it
