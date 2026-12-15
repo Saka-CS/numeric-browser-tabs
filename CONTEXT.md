@@ -30,6 +30,9 @@ _Avoid_: Collapsed tab, grouped tab
 A tab the browser has discarded to save memory. It is marked once it wakes, never woken just to be marked.
 _Avoid_: Discarded tab, frozen tab
 
+**History padding**:
+The burst of unmarked title writes a tab makes after each navigation, before it is marked, so the browser's history records the own title and never the mark. The tab is held unmarked until its padding is done.
+
 **Contested tab**:
 A tab whose page keeps undoing its mark. The extension stops re-marking it until the page reloads or the tab's shortcut position changes, either of which grants one fresh attempt.
 _Avoid_: Hostile tab, stubborn tab
