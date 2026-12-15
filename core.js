@@ -80,12 +80,13 @@
     let position = null;
     let positionKnown = false;
     let positionsApplied = 0;
+    let held = false;
     const contest = createContestTracker({ now });
 
     // The title the tab should show now, or null when it already shows it (so
     // the observer seeing the extension's own write ends there, not looping).
     function pendingWrite(current) {
-      if (!positionKnown || contest.isContested()) return null;
+      if (held || !positionKnown || contest.isContested()) return null;
       // A page with no title yet has nothing to mark. Writing one anyway makes
       // the browser create a <title> ahead of the page's own, which then
       // shadows it; the mark goes on once the page sets a title.
@@ -108,6 +109,17 @@
 
     return {
       setPosition: applyPosition,
+      hold() {
+        held = true;
+        const current = readTitle();
+        const own = ownTitleOf(current);
+        if (current !== own) writeTitle(own);
+      },
+      release() {
+        held = false;
+        const wanted = pendingWrite(readTitle());
+        if (wanted !== null) writeTitle(wanted);
+      },
       requestPosition() {
         const appliedAtRequest = positionsApplied;
         return (answeredPosition) => {
@@ -156,6 +168,39 @@
     };
   }
 
+  // History padding: the titles to write, one per call, so the browser's
+  // history spends its limited count of recorded title changes on the own title
+  // instead of the mark. Each write alternates the own title with the own title
+  // plus an invisible zero-width space, since rewriting the same title is not a
+  // change. next() returns null once `changes` titles are written and the tab
+  // is back on its own title. abandon() is for a padding cut short: it returns
+  // the own title to put back when the tab still shows the padding's last
+  // write, so a zero-width space is never left on the page.
+  const ZERO_WIDTH_SPACE = '​';
+
+  function createHistoryPadding({ changes }) {
+    let written = 0;
+    let own = null;
+    let lastWrite = null;
+    return {
+      next(current) {
+        // Anything other than the padding's own last write is the page's
+        // title (or the starting one), so it sets the own title.
+        if (current !== lastWrite) own = ownTitleOf(current);
+        // A page with no title is not padded, for the same reason it is not
+        // marked (see pendingWrite).
+        if (own === '') return null;
+        if (written >= changes && current === own) return null;
+        written++;
+        lastWrite = current === own ? own + ZERO_WIDTH_SPACE : own;
+        return lastWrite;
+      },
+      abandon(current) {
+        return current === lastWrite && current !== own ? own : null;
+      },
+    };
+  }
+
   // New bookmark decision: the name to give a newly created bookmark, or null
   // to leave it alone. Any leading mark is stripped, whether or not an open tab
   // matches: nobody types a mark by hand, so a marked name
@@ -182,7 +227,7 @@
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
     markTitle, ownTitleOf, createTabMarker, newBookmarkDecision, bookmarkRenameDecision,
-    createContestTracker,
+    createContestTracker, createHistoryPadding,
   };
 
   if (typeof module === 'object' && module.exports) {

@@ -176,3 +176,31 @@ test('a page with no title yet is left alone, then marked once its own title arr
   page.marker.titleChanged();
   assert.equal(page.title, '² Real Title');
 });
+
+test('a held tab is not marked until it is released', () => {
+  const page = fakePage('Docs');
+  page.marker.hold();
+  page.marker.setPosition(2);
+  assert.equal(page.title, 'Docs');
+  page.marker.release();
+  assert.equal(page.title, '² Docs');
+});
+
+test('holding a marked tab puts it back on its own title', () => {
+  const page = fakePage('Docs');
+  page.marker.setPosition(2);
+  page.marker.hold();
+  assert.equal(page.title, 'Docs');
+});
+
+test('title changes while held do not make the tab contested, and release marks the latest title', () => {
+  const page = fakePage('0');
+  page.marker.setPosition(4);
+  page.marker.hold();
+  for (let i = 1; i <= 20; i++) {
+    page.title = String(i);
+    page.marker.titleChanged();
+  }
+  page.marker.release();
+  assert.equal(page.title, '⁴ 20');
+});
