@@ -168,35 +168,162 @@
     };
   }
 
-  // History padding: the titles to write, one per call, so the browser's
-  // history spends its limited count of recorded title changes on the own title
-  // instead of the mark. Each write alternates the own title with the own title
-  // plus an invisible zero-width space, since rewriting the same title is not a
-  // change. next() returns null once `changes` titles are written and the tab
-  // is back on its own title. abandon() is for a padding cut short: it returns
-  // the own title to put back when the tab still shows the padding's last
-  // write, so a zero-width space is never left on the page.
-  const ZERO_WIDTH_SPACE = '​';
+  // History padding: the titles to write, all in one go, so the browser's
+  // history spends its limited count of recorded title changes on the own
+  // title instead of the mark. The writes alternate the own title with the own
+  // title plus an invisible zero-width space, since rewriting the same title is
+  // not a change, and end on the own title. A page with no title is not padded,
+  // for the same reason it is not marked (see pendingWrite).
+  const ZERO_WIDTH_SPACE = '\u200b';
 
-  function createHistoryPadding({ changes }) {
-    let written = 0;
-    let own = null;
-    let lastWrite = null;
+  function historyPaddingTitles(title, changes) {
+    const own = ownTitleOf(title);
+    if (own === '') return [];
+    const titles = [];
+    let current = title;
+    while (titles.length < changes || current !== own) {
+      current = current === own ? own + ZERO_WIDTH_SPACE : own;
+      titles.push(current);
+    }
+    return titles;
+  }
+
+  // Keeping the mark out of history. Chromium records at most 10 title changes
+  // into history per navigation (kMaxTitleChanges), counting from the commit
+  // of every main-frame navigation, same-document ones included (a pushState
+  // or replaceState, even a state-only one). After a full load it records them
+  // only until 5 s past the load. After a same-document navigation there is
+  // no time limit, and the title at commit (still marked) is recorded at once
+  // unless the navigation kept the URL and had no user gesture (a plain
+  // replaceState). So after each navigation the tab is padded, and any mark
+  // recorded before the padding is overwritten by it.
+  //
+  // - A full load is held unmarked from the start, so a tab left before it
+  //   loads never had its mark recorded, and is padded once it has loaded (or
+  //   10 s after DOMContentLoaded if the load never comes), so history keeps
+  //   the title the page had then.
+  // - A same-document navigation is padded once the page's title has been
+  //   quiet for 500 ms (2 s at most), so history keeps the page's new title.
+  //   One whose commit records the title is held unmarked from the navigation
+  //   until the padding, so the marked commit-time title is overwritten at
+  //   once and leaving early leaves no mark. A plain replaceState keeps the
+  //   mark, and the tab is held only if the page changes its own title before
+  //   the padding, so none of the later recorded changes carry the mark.
+  // - A page restored from the back/forward cache (or a content script
+  //   injected into a loaded page) is padded at once.
+  // - A page with no title when its padding is due is held until it has one,
+  //   then padded once that title settles.
+  //
+  // The glue reports page events and every observed title change (titleChanged
+  // here instead of on the marker), and supplies timers.
+  const HISTORY_TITLE_CHANGES = 12; // above kMaxTitleChanges, for margin
+  const TITLE_SETTLE_MS = 500;
+  const TITLE_SETTLE_MAX_MS = 2000; // a title that never settles is padded anyway
+  const LOAD_FALLBACK_MS = 10000; // after DOMContentLoaded, if load never comes
+
+  function createHistoryPaddingController({
+    marker, readTitle, writeTitle, setTimer, clearTimer, now = Date.now,
+  }) {
+    // 'loading': a full load, held until it has loaded.
+    // 'settling': waiting for the title to settle after a same-document
+    //   navigation, or for a title that arrived while held.
+    // 'awaitingTitle': held, padding due as soon as there is a title.
+    // 'padded': padding done for this navigation; marked freely.
+    let state = 'padded';
+    let stopped = false;
+    let settleTimer = null;
+    let fallbackTimer = null;
+    let settleDeadline = 0;
+    let ownAtNavigation = null;
+    let ownBeingSettled = null;
+
+    const own = () => ownTitleOf(readTitle());
+
+    function clearTimers() {
+      if (settleTimer !== null) clearTimer(settleTimer);
+      if (fallbackTimer !== null) clearTimer(fallbackTimer);
+      settleTimer = null;
+      fallbackTimer = null;
+    }
+
+    function pad() {
+      clearTimers();
+      const titles = historyPaddingTitles(readTitle(), HISTORY_TITLE_CHANGES);
+      if (titles.length === 0) {
+        state = 'awaitingTitle';
+        marker.hold();
+        return;
+      }
+      for (const title of titles) writeTitle(title);
+      state = 'padded';
+      marker.release();
+    }
+
+    function waitForQuiet() {
+      ownBeingSettled = own();
+      if (settleTimer !== null) clearTimer(settleTimer);
+      const wait = Math.min(TITLE_SETTLE_MS, Math.max(0, settleDeadline - now()));
+      settleTimer = setTimer(() => {
+        settleTimer = null;
+        pad();
+      }, wait);
+    }
+
+    function startSettling() {
+      state = 'settling';
+      settleDeadline = now() + TITLE_SETTLE_MAX_MS;
+      ownAtNavigation = own();
+      waitForQuiet();
+    }
+
     return {
-      next(current) {
-        // Anything other than the padding's own last write is the page's
-        // title (or the starting one), so it sets the own title.
-        if (current !== lastWrite) own = ownTitleOf(current);
-        // A page with no title is not padded, for the same reason it is not
-        // marked (see pendingWrite).
-        if (own === '') return null;
-        if (written >= changes && current === own) return null;
-        written++;
-        lastWrite = current === own ? own + ZERO_WIDTH_SPACE : own;
-        return lastWrite;
+      // A full load has begun (or is still going when the script arrives).
+      loading() {
+        if (stopped) return;
+        clearTimers();
+        state = 'loading';
+        marker.hold();
       },
-      abandon(current) {
-        return current === lastWrite && current !== own ? own : null;
+      domContentLoaded() {
+        if (stopped || state !== 'loading') return;
+        fallbackTimer = setTimer(() => {
+          fallbackTimer = null;
+          pad();
+        }, LOAD_FALLBACK_MS);
+      },
+      loaded() {
+        if (!stopped && state === 'loading') pad();
+      },
+      // A back/forward-cache restore, or a script arriving in a loaded page.
+      restored() {
+        if (!stopped) pad();
+      },
+      // navigation's currententrychange, with whether the URL changed and
+      // whether the user had just acted (Chromium's user gesture). A null
+      // navigationType is a state-only update (updateCurrentEntry), which the
+      // browser does not see as a navigation.
+      currentEntryChanged(navigationType, { urlChanged = true, userActivated = false } = {}) {
+        if (stopped || navigationType == null) return;
+        if (state === 'loading' || state === 'awaitingTitle') return;
+        if (urlChanged || userActivated) marker.hold();
+        if (state !== 'settling') startSettling();
+        else waitForQuiet();
+      },
+      titleChanged() {
+        if (!stopped) {
+          if (state === 'settling') {
+            const current = own();
+            if (current !== ownAtNavigation) marker.hold();
+            if (current !== ownBeingSettled) waitForQuiet();
+          } else if (state === 'awaitingTitle' && own() !== '') {
+            startSettling();
+          }
+        }
+        marker.titleChanged();
+      },
+      stop() {
+        stopped = true;
+        clearTimers();
       },
     };
   }
@@ -227,7 +354,7 @@
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
     markTitle, ownTitleOf, createTabMarker, newBookmarkDecision, bookmarkRenameDecision,
-    createContestTracker, createHistoryPadding,
+    createContestTracker, historyPaddingTitles, createHistoryPaddingController,
   };
 
   if (typeof module === 'object' && module.exports) {
