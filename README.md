@@ -28,16 +28,17 @@ see re-marked.
 node --test
 ```
 
-The tests cover `core.js`, the pure module that holds every marking decision,
-and `background.js`'s bookmark handling against a fake browser. The rest of
+The tests cover `core.js`, the pure module that holds every marking decision
+(history padding's navigation handling included, with fake timers), and
+`background.js`'s bookmark handling against a fake browser. The rest of
 `background.js` and all of `content.js` are thin glue and are checked by hand
 in the browser.
 
 ## Files
 
-- `core.js`: pure decisions (shortcut positions, marking, own titles). Loads as
-  a classic content script, via `importScripts` in the service worker, and via
-  `require` in Node.
+- `core.js`: pure decisions (shortcut positions, marking, own titles, history
+  padding). Loads as a classic content script, via `importScripts` in the
+  service worker, and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" and
   pushes new positions when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
@@ -46,6 +47,7 @@ in the browser.
   renames a bookmark back to its tab's own title when a rename gives it an
   open tab's marked title (the Ctrl+D bubble writes the marked name back when
   it closes). Other renames are left alone.
-- `content.js`: runs in each page's top frame and applies the mark.
+- `content.js`: runs in each page's top frame, applies the mark, and reports
+  navigations and title changes for history padding.
 - `test/`: `node --test` suite for `core.js`, plus `background.js` bookmark
   handling against a fake browser.

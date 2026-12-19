@@ -1,9 +1,9 @@
 // Content script (glue): asks the background for this tab's shortcut position
 // on start and on a back/forward-cache restore, applies the mark to
 // document.title, re-marks whenever the background pushes a new position, and
-// watches the title so page rewrites are marked again. Holds the mark back
-// after each navigation until history padding has kept it out of history.
-// Top frame only. Every decision is in core.js.
+// watches the title so page rewrites are marked again, and reports page
+// events to the history padding controller. Top frame only. Every decision is
+// in core.js.
 //
 // This script may run more than once in a tab (the background injects it into
 // open tabs on install, reload and startup). The newest copy always takes
@@ -25,102 +25,43 @@
   globalThis.__numericTabsContent?.stop();
   let stopped = false;
 
-  const { createTabMarker, createHistoryPadding } = globalThis.NumericTabsCore;
+  const { createTabMarker, createHistoryPaddingController } = globalThis.NumericTabsCore;
   const marker = createTabMarker({
     readTitle: () => document.title,
     writeTitle: (title) => { document.title = title; },
   });
-
-  // Keeping the mark out of history. Chromium records at most 10 title changes
-  // per navigation into history (kMaxTitleChanges): after a page load only
-  // until 5 s past it, after a same-document navigation with no time limit.
-  // So the tab is held unmarked from the start of each, history padding spends
-  // those changes on the own title, and only then is the tab marked. A full load
-  // is padded once it has loaded; a same-document navigation once the page's
-  // new title has settled, so history records that title, not the previous one.
-  const HISTORY_TITLE_CHANGES = 12; // above kMaxTitleChanges, for margin
-  const TITLE_SETTLE_MS = 500;
-  const TITLE_SETTLE_MAX_MS = 2000; // a title that never settles is padded anyway
-  let padding = null; // the history padding in progress, if any
-  let settleTimer = null;
-  let settleDeadline = 0;
-  let titleBeingSettled = null;
-  let awaitingTitle = false; // held with no title yet: padded once it has one
-  marker.hold();
-
-  // Resolves in a new task, so each padding write is its own title change.
-  // Unlike setTimeout, a message is not throttled in a background tab.
-  const nextTask = () => new Promise((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => resolve();
-    channel.port2.postMessage(null);
+  // Keeps the mark out of history (see core.js): told about every navigation
+  // and title change, it holds the mark back and pads history as needed.
+  const historyPadding = createHistoryPaddingController({
+    marker,
+    readTitle: () => document.title,
+    writeTitle: (title) => { document.title = title; },
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (id) => clearTimeout(id),
   });
 
-  // Drops any padding in progress or waiting to start, putting the own title
-  // back if the tab still shows a padding write.
-  function cancelPadding() {
-    if (padding) {
-      const own = padding.abandon(document.title);
-      if (own !== null) document.title = own;
-      padding = null;
-    }
-    clearTimeout(settleTimer);
-    settleTimer = null;
-    awaitingTitle = false;
+  const domContentLoaded = () => historyPadding.domContentLoaded();
+  const loaded = () => historyPadding.loaded();
+  const currentEntryChanged = (event) => historyPadding.currentEntryChanged(event.navigationType, {
+    urlChanged: event.from?.url !== globalThis.navigation.currentEntry?.url,
+    userActivated: navigator.userActivation?.isActive ?? false,
+  });
+  if (document.readyState === 'complete') {
+    historyPadding.restored();
+  } else {
+    historyPadding.loading();
+    if (document.readyState === 'interactive') domContentLoaded();
+    else document.addEventListener('DOMContentLoaded', domContentLoaded, { once: true });
+    window.addEventListener('load', loaded, { once: true });
   }
-
-  async function padHistoryThenMark() {
-    if (document.title === '') {
-      awaitingTitle = true;
-      return;
-    }
-    const current = createHistoryPadding({ changes: HISTORY_TITLE_CHANGES });
-    padding = current;
-    for (let title; (title = current.next(document.title)) !== null;) {
-      document.title = title;
-      await nextTask();
-      if (stopped || padding !== current) return;
-    }
-    padding = null;
-    marker.release();
-  }
-
-  function padOnceTitleSettles() {
-    titleBeingSettled = document.title;
-    clearTimeout(settleTimer);
-    const wait = Math.min(TITLE_SETTLE_MS, Math.max(0, settleDeadline - Date.now()));
-    settleTimer = setTimeout(() => {
-      settleTimer = null;
-      padHistoryThenMark();
-    }, wait);
-  }
-
-  function startSettling() {
-    settleDeadline = Date.now() + TITLE_SETTLE_MAX_MS;
-    padOnceTitleSettles();
-  }
-
-  // A new history entry: hold the mark, then pad, at once or (after a
-  // same-document navigation) once the page's new title settles.
-  function navigated({ settle }) {
-    if (stopped) return;
-    cancelPadding();
-    marker.hold();
-    if (settle) startSettling();
-    else padHistoryThenMark();
-  }
-
-  const loaded = () => navigated({ settle: false });
-  const sameDocumentNavigated = () => navigated({ settle: true });
-  if (document.readyState === 'complete') loaded();
-  else window.addEventListener('load', loaded, { once: true });
-  globalThis.navigation?.addEventListener('currententrychange', sameDocumentNavigated);
+  globalThis.navigation?.addEventListener('currententrychange', currentEntryChanged);
 
   function stop() {
     stopped = true;
-    cancelPadding();
+    historyPadding.stop();
+    document.removeEventListener('DOMContentLoaded', domContentLoaded);
     window.removeEventListener('load', loaded);
-    globalThis.navigation?.removeEventListener('currententrychange', sameDocumentNavigated);
+    globalThis.navigation?.removeEventListener('currententrychange', currentEntryChanged);
     observer.disconnect();
   }
   globalThis.__numericTabsContent = { stop };
@@ -132,15 +73,7 @@
       stop();
       return;
     }
-    // A title still changing after a same-document navigation puts its
-    // padding off until it settles; a page held with no title is padded once
-    // its title has arrived and settled.
-    if (settleTimer !== null && document.title !== titleBeingSettled) padOnceTitleSettles();
-    else if (awaitingTitle && document.title !== '') {
-      awaitingTitle = false;
-      startSettling();
-    }
-    marker.titleChanged();
+    historyPadding.titleChanged();
   });
   observer.observe(document, { subtree: true, childList: true, characterData: true });
 
@@ -162,7 +95,7 @@
   // history, so it is padded again too.
   window.addEventListener('pageshow', (event) => {
     if (!event.persisted || stopped) return;
-    navigated({ settle: false });
+    historyPadding.restored();
     askForPosition();
   });
 
