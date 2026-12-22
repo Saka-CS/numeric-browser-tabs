@@ -31,7 +31,7 @@ A tab the browser has discarded to save memory. It is marked once it wakes, neve
 _Avoid_: Discarded tab, frozen tab
 
 **History padding**:
-The burst of unmarked title writes a tab makes after each navigation, ending on the mark, so the browser's history records the own title and never the mark. A tab that already shows a mark keeps it through immediate padding until an authoritative shortcut position refreshes it. A full load stays unmarked until its padding is done and its position is known; after a same-document navigation it stays unmarked too, unless the navigation kept the URL without a user gesture, in which case it keeps its mark unless the page changes its own title first.
+The burst of unmarked title writes a tab makes after each navigation, ending on the mark, so the browser's history records the own title and never the mark. A tab that already shows a mark keeps it through immediate padding until an authoritative shortcut position refreshes it. While a tab is not padded it never writes a marked title: a full load stays unmarked until its padding is done and its position is known, and after a same-document navigation it stays unmarked too. A plain replaceState (same URL, no user gesture) records no title at commit, so the tab keeps its displayed mark while nothing needs writing; if a new shortcut position or a page title rewrite arrives before the padding, the mark comes off at once (writing the own title, including when the page appends to the marked title) and returns only after the padding.
 
 **Contested tab**:
 A tab whose page keeps undoing its mark. The extension stops re-marking it until the page reloads or the tab's shortcut position changes, either of which grants one fresh attempt.

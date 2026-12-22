@@ -136,9 +136,11 @@
   //   quiet for 500 ms (2 s at most), so history keeps the page's new title.
   //   One whose commit records the title is held unmarked from the navigation
   //   until the padding, so the marked commit-time title is overwritten at
-  //   once and leaving early leaves no mark. A plain replaceState keeps the
-  //   mark, and the tab is held only if the page changes its own title before
-  //   the padding, so none of the later recorded changes carry the mark.
+  //   once and leaving early leaves no mark. A plain replaceState keeps its
+  //   displayed mark, but while a tab is not padded it never writes a marked
+  //   title: a new position or a page title rewrite before the padding takes
+  //   the mark off at once and it returns only after the padding, so none of
+  //   the later recorded changes carry the mark.
   // - A page restored from the back/forward cache (or a content script
   //   injected into a loaded page) is padded at once.
   // - A page with no title when its padding is due is held until it has one,
@@ -178,7 +180,10 @@
 
     // The title the tab should show now, or null when it already shows it (so
     // the observer seeing the extension's own write ends there, not looping).
+    // While the tab is not padded, it never writes a marked title: history
+    // would record the mark before the padding could overwrite it.
     function pendingWrite(current) {
+      if (state !== 'padded') return null;
       if (held || !positionKnown || contest.isContested()) return null;
       // A page with no title yet has nothing to mark. Writing one anyway makes
       // the browser create a <title> ahead of the page's own, which then
@@ -190,12 +195,20 @@
 
     function applyPosition(newPosition) {
       if (stopped) return;
+      const changed = !positionKnown || newPosition !== position;
       // Only a different position earns a fresh attempt; a resend of the
       // same one (the background waking up) does not.
-      if (positionKnown && newPosition !== position) contest.reset();
+      if (changed) contest.reset();
       position = newPosition;
       positionKnown = true;
       positionsApplied++;
+      // Before padding, a changed position is never written as a mark: take
+      // the displayed mark off at once so leaving early cannot record it, and
+      // let the padding apply the latest position when it is due.
+      if (state !== 'padded') {
+        if (changed) hold();
+        return;
+      }
       const current = readTitle();
       const wanted = pendingWrite(current);
       if (wanted !== null) writeTitle(wanted);
