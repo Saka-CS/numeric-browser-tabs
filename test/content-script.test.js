@@ -31,3 +31,35 @@ test('a loaded page with an unmarked title pads at once and stays unmarked until
     'the padding ends on the own title, then the mark follows',
   );
 });
+
+test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+
+  // Deliver the notices queued by the padding and mark writes: our own writes
+  // are seen, but nothing more is written in response.
+  flushTitleChanges();
+  const writesBeforeRewrite = page.writes.length;
+  assert.equal(page.pendingTitleChanges, 0);
+
+  page.setTitle('Docs - edited');
+  assert.equal(page.title, 'Docs - edited', 'a title write is not observed synchronously');
+  assert.equal(page.pendingTitleChanges, 1, 'its notice waits for the test to flush it');
+
+  flushTitleChanges();
+  assert.equal(page.title, '¹ Docs - edited');
+  assert.deepEqual(page.writes.slice(writesBeforeRewrite), ['¹ Docs - edited']);
+
+  const writesAfterRemark = page.writes.length;
+  flushTitleChanges();
+  assert.equal(page.writes.length, writesAfterRemark, 'the mark write is observed without another write');
+});
+
+test('settling flushes queued title notices until the page rewrite is marked', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  settle();
+  page.setTitle('Docs - edited');
+  settle();
+  assert.equal(page.title, '¹ Docs - edited');
+});

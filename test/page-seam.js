@@ -45,12 +45,22 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
   let loadState = readyState;
   let currentUrl = url;
 
+  // Every title change, the extension's or the page's own, is a mutation the
+  // observer notices only when the test flushes it, as a browser delivers
+  // MutationObserver callbacks asynchronously rather than inside the write.
+  function titleMutated() {
+    for (const observer of observers) {
+      if (observer.connected) observer.pending += 1;
+    }
+  }
+
   Object.defineProperties(document, {
     title: {
       get: () => currentTitle,
       set: (value) => {
         currentTitle = value;
         writes.push(value);
+        titleMutated();
       },
     },
     readyState: { get: () => loadState },
@@ -58,11 +68,12 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
   navigation.currentEntry = { url: currentUrl };
 
   // The content script observes the whole document; the fake only has a
-  // title to change, so an observer that accepts observe() is enough here.
+  // title to change, so each connected observer queues one notice per change.
   class MutationObserver {
     constructor(callback) {
       this.callback = callback;
       this.connected = false;
+      this.pending = 0;
       observers.add(this);
     }
 
@@ -72,7 +83,28 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
 
     disconnect() {
       this.connected = false;
+      this.pending = 0;
     }
+  }
+
+  // Delivers each observer's queued notices once. Returns whether anything
+  // was delivered.
+  function flushTitleChanges() {
+    let delivered = false;
+    for (const observer of observers) {
+      if (!observer.connected || observer.pending === 0) continue;
+      const records = Array.from({ length: observer.pending }, () => ({ type: 'title' }));
+      observer.pending = 0;
+      observer.callback(records, observer);
+      delivered = true;
+    }
+    return delivered;
+  }
+
+  // Flushes until no title notice is left, for tests that do not control the
+  // timing by hand. The content script's own writes settle without more writes.
+  function settle() {
+    while (flushTitleChanges());
   }
 
   return {
@@ -85,8 +117,18 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
     get title() {
       return currentTitle;
     },
+    get pendingTitleChanges() {
+      let pending = 0;
+      for (const observer of observers) if (observer.connected) pending += observer.pending;
+      return pending;
+    },
+    flushTitleChanges,
+    settle,
+    // The page setting its own title: a real mutation, but not a title write
+    // made by the extension, so it is not recorded in `writes`.
     setTitle(value) {
-      document.title = value;
+      currentTitle = value;
+      titleMutated();
     },
     setReadyState(state) {
       loadState = state;
@@ -166,7 +208,15 @@ function loadPage(options = {}) {
   runScript('core.js');
   runScript('content.js');
 
-  return { page, browser, clock, timers, context };
+  return {
+    page,
+    browser,
+    clock,
+    timers,
+    context,
+    flushTitleChanges: () => page.flushTitleChanges(),
+    settle: () => page.settle(),
+  };
 }
 
 module.exports = { loadPage, createFakePage, createFakeBrowser };
