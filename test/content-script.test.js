@@ -15,6 +15,78 @@ const PADDING_DOCS = [
   `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
 ];
 
+// The 13-write padding burst starting from a marked "Docs": the own title
+// alternating with the own title plus an invisible zero-width space, ending on
+// the own title, then the mark restored.
+const PADDING_MARKED_DOCS = [
+  'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`,
+  'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`,
+  'Docs',
+];
+
+test('a re-injected copy taking over a marked tab keeps the mark through immediate padding before its reply', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ Docs', 'the first copy marked the loaded tab');
+  const writesBeforeReinjection = page.writes.length;
+
+  reinject();
+
+  assert.equal(page.title, '¹ Docs', 'the mark survives the padding burst while the reply is held');
+  assert.deepEqual(
+    page.writes.slice(writesBeforeReinjection),
+    [...PADDING_MARKED_DOCS, '¹ Docs'],
+    'one immediate padding burst from the marked title, ending on the mark in the same task',
+  );
+  assert.equal(browser.pendingReplies.length, 1, 'the new copy asks for its own position');
+});
+
+test('a differing position reply from a takeover replaces the displayed mark without stacking marks', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ Docs');
+
+  reinject();
+  browser.pendingReplies[0].reply(3);
+
+  assert.equal(page.title, '³ Docs');
+  assert.equal(page.writes.filter((title) => title === '³ Docs').length, 1);
+  assert.ok(page.writes.every((title) => !/^[¹²³⁴⁵⁶⁷⁸⁹] [¹²³⁴⁵⁶⁷⁸⁹]/.test(title)));
+});
+
+test('a pushed position still beats a stale held answer after takeover', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  reinject();
+
+  browser.pushPosition(5);
+  assert.equal(page.title, '⁵ Docs');
+  browser.pendingReplies[0].reply(2);
+
+  assert.equal(page.title, '⁵ Docs', 'the answer from before the push is ignored');
+  assert.equal(page.writes.filter((title) => title === '² Docs').length, 0);
+});
+
+test('the new copy alone handles later title changes and pushes, with no duplicate writes or fighting', () => {
+  const { page, browser, reinject, flushTitleChanges } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  reinject();
+  const writesAfterTakeover = page.writes.length;
+
+  page.setTitle('Docs - edited');
+  flushTitleChanges();
+  assert.equal(page.title, '¹ Docs - edited');
+  assert.deepEqual(page.writes.slice(writesAfterTakeover), ['¹ Docs - edited']);
+
+  const writesBeforePush = page.writes.length;
+  browser.pushPosition(4);
+  assert.equal(page.title, '⁴ Docs - edited');
+  assert.deepEqual(page.writes.slice(writesBeforePush), ['⁴ Docs - edited']);
+
+  flushTitleChanges();
+  assert.equal(page.writes.length, writesBeforePush + 1, 'the stopped copy writes nothing more');
+});
+
 test('a loaded page with an unmarked title pads at once and stays unmarked until its position reply', () => {
   const { page, browser } = loadPage({ title: 'Docs' });
 

@@ -57,6 +57,47 @@ test('an unmarked title is its own title', () => {
   assert.equal(core.ownTitleOf('GitHub'), 'GitHub');
 });
 
+for (const [title, position] of [
+  ['¹ Docs', 1],
+  ['² Docs', 2],
+  ['³ Docs', 3],
+  ['⁴ Docs', 4],
+  ['⁵ Docs', 5],
+  ['⁶ Docs', 6],
+  ['⁷ Docs', 7],
+  ['⁸ Docs', 8],
+  ['⁹ Docs', 9],
+]) {
+  test(`the shortcut position of "${title}" is ${position}`, () => {
+    assert.equal(core.shortcutPositionOf(title), position);
+  });
+}
+
+test('a leading mark with no own title after it still carries its position', () => {
+  assert.equal(core.shortcutPositionOf('¹ '), 1);
+  assert.equal(core.shortcutPositionOf('⁹ '), 9);
+});
+
+test('a title without a leading mark has no shortcut position', () => {
+  assert.equal(core.shortcutPositionOf('Docs'), null);
+  assert.equal(core.shortcutPositionOf(''), null);
+  assert.equal(core.shortcutPositionOf('¹'), null);
+  assert.equal(core.shortcutPositionOf('¹Docs'), null);
+  assert.equal(core.shortcutPositionOf('1 Docs'), null);
+  assert.equal(core.shortcutPositionOf('a¹ Docs'), null);
+  assert.equal(core.shortcutPositionOf('¹⁰ Docs'), null);
+});
+
+test('the position helper reads the same leading mark that own-title stripping removes', () => {
+  for (const title of ['¹ Docs', '² ', '³ Two words', 'Docs', '¹Docs', '1 Docs']) {
+    const position = core.shortcutPositionOf(title);
+    assert.equal(
+      core.ownTitleOf(title),
+      position === null ? title : title.slice(2),
+    );
+  }
+});
+
 test('a title starting with a superscript digit but no following space is not marked', () => {
   assert.equal(core.ownTitleOf('²nd place'), '²nd place');
   assert.equal(core.ownTitleOf('¹'), '¹');

@@ -59,12 +59,18 @@
     return SUPERSCRIPT_DIGITS[position - 1] + ' ' + own;
   }
 
+  // The shortcut position (1-9) a leading mark carries, or null when the title
+  // does not start with a valid mark (a superscript digit followed by exactly
+  // one space).
+  function shortcutPositionOf(title) {
+    const index = SUPERSCRIPT_DIGITS.indexOf(title.charAt(0));
+    if (index === -1 || title.charAt(1) !== ' ') return null;
+    return index + 1;
+  }
+
   // Removes one leading mark: a superscript digit followed by exactly one space.
   function ownTitleOf(title) {
-    if (SUPERSCRIPT_DIGITS.includes(title.charAt(0)) && title.charAt(1) === ' ') {
-      return title.slice(2);
-    }
-    return title;
+    return shortcutPositionOf(title) === null ? title : title.slice(2);
   }
 
   // Keeps one tab's title marked. The glue supplies title access and reports
@@ -353,7 +359,8 @@
 
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    markTitle, ownTitleOf, createTabMarker, newBookmarkDecision, bookmarkRenameDecision,
+    markTitle, ownTitleOf, shortcutPositionOf, createTabMarker, newBookmarkDecision,
+    bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles, createHistoryPaddingController,
   };
 
