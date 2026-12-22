@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { historyPaddingTitles, createHistoryPaddingController } = require('../core.js');
-const { fakeClock, fakePage } = require('./fakes.js');
+const { fakeClock, fakeTimers, fakePage } = require('./fakes.js');
 
 const ZWSP = '\u200b';
 
@@ -21,38 +21,6 @@ test('padding starting from a marked title takes the mark off first', () => {
 test('a page with no title yet is not padded', () => {
   assert.deepEqual(historyPaddingTitles('', 4), []);
 });
-
-// Timers driven by the fake clock: advance(ms) fires every timer that falls
-// due, in order.
-function fakeTimers(clock) {
-  let nextId = 1;
-  const pending = new Map();
-  return {
-    setTimer(fn, ms) {
-      const id = nextId++;
-      pending.set(id, { fn, at: clock.time + ms });
-      return id;
-    },
-    clearTimer(id) {
-      pending.delete(id);
-    },
-    advance(ms) {
-      const end = clock.time + ms;
-      for (;;) {
-        let due = null;
-        for (const [id, timer] of pending) {
-          if (timer.at <= end && (due === null || timer.at < pending.get(due).at)) due = id;
-        }
-        if (due === null) break;
-        const { fn, at } = pending.get(due);
-        pending.delete(due);
-        clock.time = at;
-        fn();
-      }
-      clock.time = end;
-    },
-  };
-}
 
 // A page with a marker and a history padding controller, at shortcut
 // position 1. page.retitle() is the page setting its own title, seen by the

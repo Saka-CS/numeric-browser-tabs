@@ -1,0 +1,89 @@
+'use strict';
+// The page seam: the unmodified content script and core, run as classic
+// scripts in an isolated context against a fake page and fake browser.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadPage } = require('./page-seam.js');
+
+const ZWSP = '\u200b';
+
+// The 12-write history padding burst for "Docs": the own title alternating
+// with the own title plus an invisible zero-width space, starting and ending
+// on the own title.
+const PADDING_DOCS = [
+  `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
+  `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
+];
+
+test('a loaded page with an unmarked title pads at once and stays unmarked until its position reply', () => {
+  const { page, browser } = loadPage({ title: 'Docs' });
+
+  assert.equal(page.title, 'Docs', 'the tab stays on its own title while the reply is held');
+  assert.deepEqual(page.writes, PADDING_DOCS, 'history is padded before the position is known');
+  assert.equal(browser.pendingReplies.length, 1, 'the script asked for its shortcut position');
+
+  browser.releaseNext(1);
+
+  assert.equal(page.title, '¹ Docs');
+  assert.deepEqual(
+    page.writes,
+    [...PADDING_DOCS, '¹ Docs'],
+    'the padding ends on the own title, then the mark follows',
+  );
+});
+
+test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+
+  // Deliver the notices queued by the padding and mark writes: our own writes
+  // are seen, but nothing more is written in response.
+  flushTitleChanges();
+  const writesBeforeRewrite = page.writes.length;
+  assert.equal(page.pendingTitleChanges, 0);
+
+  page.setTitle('Docs - edited');
+  assert.equal(page.title, 'Docs - edited', 'a title write is not observed synchronously');
+  assert.equal(page.pendingTitleChanges, 1, 'its notice waits for the test to flush it');
+
+  flushTitleChanges();
+  assert.equal(page.title, '¹ Docs - edited');
+  assert.deepEqual(page.writes.slice(writesBeforeRewrite), ['¹ Docs - edited']);
+
+  const writesAfterRemark = page.writes.length;
+  flushTitleChanges();
+  assert.equal(page.writes.length, writesAfterRemark, 'the mark write is observed without another write');
+});
+
+test('settling flushes queued title notices until the page rewrite is marked', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  settle();
+  page.setTitle('Docs - edited');
+  settle();
+  assert.equal(page.title, '¹ Docs - edited');
+});
+
+test('running the content script again in the same context takes over and stops the previous copy', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  const firstCopy = browser.pendingReplies[0];
+
+  reinject();
+
+  assert.equal(browser.pendingReplies.length, 2, 'the new copy asks for its own position');
+  assert.deepEqual(page.writes, [...PADDING_DOCS, ...PADDING_DOCS], 'the new copy pads again');
+
+  firstCopy.reply(3);
+  assert.equal(page.title, 'Docs', 'the stopped copy ignores its held reply');
+
+  browser.pendingReplies[1].reply(1);
+  assert.equal(page.title, '¹ Docs');
+
+  browser.pushPosition(2);
+  assert.equal(page.title, '² Docs');
+  assert.equal(
+    page.writes.filter((title) => title === '² Docs').length,
+    1,
+    'only the new copy handles pushed positions',
+  );
+});

@@ -1,0 +1,226 @@
+'use strict';
+// The page seam: runs the real, unmodified content script and core as classic
+// scripts in an isolated context against a fake page and fake browser, the way
+// background.test.js runs the real service worker. Not a test file itself.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { fakeClock, fakeTimers } = require('./fakes.js');
+
+const ROOT = path.join(__dirname, '..');
+const readScript = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+// A stand-in for an EventTarget: listeners added, removed and dispatched by
+// the test, with `once` honoured as a browser honours it.
+function eventTarget() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn, options = {}) {
+      const list = listeners.get(type) ?? [];
+      list.push({ fn, once: options?.once === true });
+      listeners.set(type, list);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (list) listeners.set(type, list.filter((listener) => listener.fn !== fn));
+    },
+    dispatch(type, event = {}) {
+      const list = listeners.get(type) ?? [];
+      listeners.set(type, list.filter((listener) => !listener.once));
+      for (const { fn } of list) fn(event);
+    },
+  };
+}
+
+// The page the content script sees: a title that records the extension's
+// writes, document and window events, navigation entries, and title mutation
+// observation whose notices wait for the test to flush them.
+function createFakePage({ title = '', readyState = 'complete', url = 'https://example.com/' } = {}) {
+  const document = eventTarget();
+  const window = eventTarget();
+  const navigation = eventTarget();
+  const navigator = { userActivation: { isActive: false } };
+  const writes = [];
+  const observers = new Set();
+  let currentTitle = title;
+  let loadState = readyState;
+  let currentUrl = url;
+
+  // Every title change, the extension's or the page's own, is a mutation the
+  // observer notices only when the test flushes it, as a browser delivers
+  // MutationObserver callbacks asynchronously rather than inside the write.
+  function titleMutated() {
+    for (const observer of observers) {
+      if (observer.connected) observer.pending += 1;
+    }
+  }
+
+  Object.defineProperties(document, {
+    title: {
+      get: () => currentTitle,
+      set: (value) => {
+        currentTitle = value;
+        writes.push(value);
+        titleMutated();
+      },
+    },
+    readyState: { get: () => loadState },
+  });
+  navigation.currentEntry = { url: currentUrl };
+
+  // The content script observes the whole document; the fake only has a
+  // title to change, so each connected observer queues one notice per change.
+  class MutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.connected = false;
+      this.pending = 0;
+      observers.add(this);
+    }
+
+    observe() {
+      this.connected = true;
+    }
+
+    disconnect() {
+      this.connected = false;
+      this.pending = 0;
+    }
+  }
+
+  // Delivers each observer's queued notices once. Returns whether anything
+  // was delivered.
+  function flushTitleChanges() {
+    let delivered = false;
+    for (const observer of observers) {
+      if (!observer.connected || observer.pending === 0) continue;
+      const records = Array.from({ length: observer.pending }, () => ({ type: 'title' }));
+      observer.pending = 0;
+      observer.callback(records, observer);
+      delivered = true;
+    }
+    return delivered;
+  }
+
+  // Flushes until no title notice is left, for tests that do not control the
+  // timing by hand. The content script's own writes settle without more writes.
+  function settle() {
+    while (flushTitleChanges());
+  }
+
+  return {
+    document,
+    window,
+    navigation,
+    navigator,
+    MutationObserver,
+    writes,
+    get title() {
+      return currentTitle;
+    },
+    get pendingTitleChanges() {
+      let pending = 0;
+      for (const observer of observers) if (observer.connected) pending += observer.pending;
+      return pending;
+    },
+    flushTitleChanges,
+    settle,
+    // The page setting its own title: a real mutation, but not a title write
+    // made by the extension, so it is not recorded in `writes`.
+    setTitle(value) {
+      currentTitle = value;
+      titleMutated();
+    },
+    setReadyState(state) {
+      loadState = state;
+    },
+    dispatchDocument(type, event) {
+      document.dispatch(type, event);
+    },
+    dispatchWindow(type, event) {
+      window.dispatch(type, event);
+    },
+    navigate({ navigationType = 'push', url: nextUrl = currentUrl, userActivated = false } = {}) {
+      const from = { url: currentUrl };
+      currentUrl = nextUrl;
+      navigation.currentEntry.url = currentUrl;
+      navigator.userActivation.isActive = userActivated;
+      navigation.dispatch('currententrychange', { navigationType, from });
+    },
+  };
+}
+
+// The browser side: the extension the content script talks to. Position
+// requests stay pending until the test answers them, so the title can be
+// asserted while the reply is held.
+function createFakeBrowser() {
+  const pendingReplies = [];
+  const messageListeners = [];
+  const runtime = {
+    id: 'fake-extension',
+    lastError: undefined,
+    sendMessage(message, callback) {
+      pendingReplies.push({
+        message,
+        reply(position) {
+          callback({ position });
+        },
+      });
+    },
+    onMessage: {
+      addListener(fn) {
+        messageListeners.push(fn);
+      },
+    },
+  };
+
+  return {
+    chrome: { runtime },
+    runtime,
+    pendingReplies,
+    pushPosition(position) {
+      for (const fn of messageListeners) fn({ type: 'shortcutPosition', position });
+    },
+    releaseNext(position) {
+      pendingReplies.shift()?.reply(position);
+    },
+  };
+}
+
+// Runs core.js and content.js in a fresh context over a fake page and browser.
+// The returned clock and timers are the shared fakes the history-padding tests
+// use; the test drives page and browser events through `page` and `browser`.
+function loadPage(options = {}) {
+  const clock = fakeClock();
+  const timers = fakeTimers(clock);
+  const page = createFakePage(options);
+  const browser = createFakeBrowser();
+  const context = vm.createContext({
+    chrome: browser.chrome,
+    document: page.document,
+    window: page.window,
+    navigator: page.navigator,
+    navigation: page.navigation,
+    setTimeout: timers.setTimer,
+    clearTimeout: timers.clearTimer,
+    MutationObserver: page.MutationObserver,
+  });
+  const runScript = (file) => vm.runInContext(readScript(file), context, { filename: file });
+  runScript('core.js');
+  runScript('content.js');
+
+  return {
+    page,
+    browser,
+    clock,
+    timers,
+    context,
+    // Runs content.js again in the same global context, as a re-injection
+    // does: the new copy finds the takeover handle and stops the previous one.
+    reinject: () => runScript('content.js'),
+    flushTitleChanges: () => page.flushTitleChanges(),
+    settle: () => page.settle(),
+  };
+}
+
+module.exports = { loadPage, createFakePage, createFakeBrowser };
