@@ -164,6 +164,14 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
       navigator.userActivation.isActive = userActivated;
       navigation.dispatch('currententrychange', { navigationType, from });
     },
+    // navigation.updateCurrentEntry: the current entry's state changes without
+    // a navigation, reported with no navigation type, the same URL, and no
+    // active user gesture.
+    updateCurrentEntry() {
+      const from = { url: currentUrl };
+      navigator.userActivation.isActive = false;
+      navigation.dispatch('currententrychange', { navigationType: null, from });
+    },
   };
 }
 

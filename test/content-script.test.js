@@ -425,3 +425,16 @@ test('repeated replaceState calls never take the mark off and pad at most once p
   const bursts = page.writes.slice(writes).filter((title) => title === '¹ Map').length;
   assert.equal(bursts, 2);
 });
+
+test('a state-only update (updateCurrentEntry) is not a navigation and is never padded', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.updateCurrentEntry();
+  timers.advance(5000);
+
+  assert.equal(page.title, '¹ Map');
+  assert.equal(page.writes.length, writes);
+});
