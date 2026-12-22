@@ -456,6 +456,162 @@ test('repeated plain replaceState calls pad at most once per 2 s window', () => 
   assert.equal(bursts, 2);
 });
 
+test('repeated plain replaceState calls keep the mark and start a fresh window after padding completes', () => {
+  const tab = fakeTitle('Map');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  for (let i = 0; i < 19; i++) {
+    tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+    assert.equal(tab.title, '¹ Map', 'the mark stays while nothing needs writing');
+    tab.timers.advance(100);
+    assert.equal(tab.title, '¹ Map');
+  }
+  assert.equal(tab.clock.time, 1900);
+  assert.deepEqual(tab.writes.slice(writes), [], 'no writes before padding is due');
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.timers.advance(100); // t=2000, the first 2 s window ends
+  assert.equal(tab.title, '¹ Map');
+  assert.deepEqual(
+    tab.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map'],
+    'one padding burst ends the window',
+  );
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.timers.advance(499);
+  assert.equal(tab.title, '¹ Map');
+  assert.deepEqual(
+    tab.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map'],
+    'no burst before the fresh window has been quiet for 500 ms',
+  );
+  tab.timers.advance(1);
+  assert.equal(tab.title, '¹ Map');
+  assert.deepEqual(
+    tab.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map', ...markedPaddingFor('Map'), '¹ Map'],
+    'the next padding burst starts a fresh window',
+  );
+});
+
+test('a late title-committing navigation cancels pending padding and pads the new own title before marking', () => {
+  const tab = fakeTitle('Home');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  for (let elapsed = 0; elapsed < 1600; elapsed += 400) {
+    tab.timers.advance(400);
+    tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  }
+  tab.timers.advance(200); // t=1800, the first window's deadline was t=2000
+  assert.equal(tab.title, 'Home');
+  assert.deepEqual(tab.writes.slice(writes), ['Home']);
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  assert.equal(tab.title, 'Home');
+  assert.deepEqual(tab.writes.slice(writes), ['Home']);
+
+  tab.timers.advance(200); // t=2000, past the old deadline
+  assert.equal(tab.title, 'Home', 'the old deadline does not pad the previous own title');
+  assert.deepEqual(tab.writes.slice(writes), ['Home'], 'no padding for the previous URL');
+
+  tab.timers.advance(50); // t=2050
+  tab.title = 'New';
+  tab.module.titleChanged();
+  assert.equal(tab.title, 'New');
+  assert.deepEqual(tab.writes.slice(writes), ['Home']);
+
+  tab.timers.advance(499); // t=2549
+  assert.equal(tab.title, 'New');
+  assert.deepEqual(tab.writes.slice(writes), ['Home'], 'the new own title is not marked before padding');
+
+  tab.timers.advance(1); // t=2550
+  assert.equal(tab.title, '¹ New');
+  assert.deepEqual(tab.writes.slice(writes), ['Home', ...paddingFor('New'), '¹ New']);
+});
+
+test('a late user-gesture navigation cancels pending padding and gets a fresh quiet period', () => {
+  const tab = fakeTitle('Home');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  for (let elapsed = 0; elapsed < 1600; elapsed += 400) {
+    tab.timers.advance(400);
+    tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  }
+  tab.timers.advance(200); // t=1800
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: true });
+  assert.equal(tab.title, 'Home');
+  assert.deepEqual(tab.writes.slice(writes), ['Home']);
+
+  tab.timers.advance(300); // t=2100, past the old deadline
+  assert.equal(tab.title, 'Home', 'the old deadline does not pad the previous own title');
+  assert.deepEqual(tab.writes.slice(writes), ['Home']);
+
+  tab.timers.advance(199); // t=2299
+  assert.equal(tab.title, 'Home');
+  tab.timers.advance(1); // t=2300
+  assert.equal(tab.title, '¹ Home');
+  assert.deepEqual(tab.writes.slice(writes), ['Home', ...paddingFor('Home'), '¹ Home']);
+});
+
+test('a late title-committing navigation gets a fresh 2 s maximum from its own time', () => {
+  const tab = fakeTitle('0');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  for (let elapsed = 0; elapsed < 1600; elapsed += 400) {
+    tab.timers.advance(400);
+    tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  }
+  tab.timers.advance(200); // t=1800
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  for (let i = 1; i <= 6; i++) {
+    tab.timers.advance(300);
+    tab.title = String(i);
+    tab.module.titleChanged();
+  }
+  // t=3600, 1800 ms after the late navigation.
+  tab.timers.advance(199); // t=3799
+  assert.equal(tab.title, '6', 'still held just before the fresh 2 s maximum');
+  assert.deepEqual(tab.writes.slice(writes), ['0']);
+
+  tab.timers.advance(1); // t=3800
+  assert.equal(tab.title, '¹ 6');
+  assert.deepEqual(tab.writes.slice(writes), ['0', ...paddingFor('6'), '¹ 6']);
+});
+
+test('a same-document navigation while awaiting a first title leaves the late-title rule in control', () => {
+  const tab = fakeTitle('');
+  tab.module.loading();
+  tab.module.setPosition(1);
+  tab.module.loaded();
+  assert.deepEqual(tab.writes, []);
+
+  tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: true });
+  tab.timers.advance(3000);
+  assert.equal(tab.title, '');
+  assert.deepEqual(tab.writes, [], 'no settling window was started or moved');
+
+  tab.title = 'Late';
+  tab.module.titleChanged();
+  tab.timers.advance(499);
+  assert.equal(tab.title, 'Late', 'the late title settles for 500 ms');
+  assert.deepEqual(tab.writes, []);
+  tab.timers.advance(1);
+  assert.equal(tab.title, '¹ Late');
+  assert.deepEqual(tab.writes, [...paddingFor('Late'), '¹ Late']);
+});
+
 // The pre-padding invariant: while a tab is not padded, no marked title is
 // written. A plain replaceState keeps the displayed mark, but a new position
 // or a page rewrite before the padding takes it off at once.
