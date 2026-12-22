@@ -526,6 +526,117 @@ test('a new-URL navigation while a same-URL one is settling unmarks the tab', ()
   assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), '¹ Map']);
 });
 
+test('a late pushState cancels pending padding and pads the new own title before marking', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Home' });
+  const writes = markLoadedTab(page, browser);
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/home', userActivated: false });
+  assert.equal(page.title, 'Home');
+  flushTitleChanges();
+  for (let elapsed = 0; elapsed < 1600; elapsed += 400) {
+    timers.advance(400);
+    page.navigate({ navigationType: 'replace', url: 'https://example.com/home', userActivated: false });
+    flushTitleChanges();
+  }
+  timers.advance(200); // t=1800, the first window's deadline was t=2000
+  assert.equal(page.title, 'Home');
+  assert.deepEqual(page.writes.slice(writes), ['Home']);
+  assert.equal(browser.pendingReplies.length, 0);
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/new', userActivated: false });
+  assert.equal(page.title, 'Home');
+  flushTitleChanges();
+  timers.advance(200); // t=2000, past the old deadline
+  assert.equal(page.title, 'Home', 'the old deadline does not pad the previous own title');
+  assert.deepEqual(page.writes.slice(writes), ['Home'], 'no padding for the previous URL');
+
+  timers.advance(50); // t=2050
+  page.setTitle('New');
+  flushTitleChanges();
+  assert.equal(page.title, 'New');
+  assert.deepEqual(page.writes.slice(writes), ['Home']);
+
+  timers.advance(499); // t=2549
+  assert.equal(page.title, 'New');
+  assert.deepEqual(page.writes.slice(writes), ['Home'], 'the new own title is not marked before padding');
+
+  timers.advance(1); // t=2550
+  assert.equal(page.title, '¹ New');
+  assert.deepEqual(page.writes.slice(writes), ['Home', ...paddingFor('New'), '¹ New']);
+});
+
+test('a late same-URL user-gesture navigation cancels pending padding and gets a fresh quiet period', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Home' });
+  const writes = markLoadedTab(page, browser);
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/home', userActivated: false });
+  flushTitleChanges();
+  for (let elapsed = 0; elapsed < 1600; elapsed += 400) {
+    timers.advance(400);
+    page.navigate({ navigationType: 'replace', url: 'https://example.com/home', userActivated: false });
+    flushTitleChanges();
+  }
+  timers.advance(200); // t=1800
+  assert.deepEqual(page.writes.slice(writes), ['Home']);
+  assert.equal(browser.pendingReplies.length, 0);
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/home', userActivated: true });
+  assert.equal(page.title, 'Home');
+  flushTitleChanges();
+  assert.deepEqual(page.writes.slice(writes), ['Home']);
+
+  timers.advance(300); // t=2100, past the old deadline
+  assert.equal(page.title, 'Home', 'the old deadline does not pad the previous own title');
+  assert.deepEqual(page.writes.slice(writes), ['Home']);
+
+  timers.advance(199); // t=2299
+  assert.equal(page.title, 'Home');
+  timers.advance(1); // t=2300
+  assert.equal(page.title, '¹ Home');
+  assert.deepEqual(page.writes.slice(writes), ['Home', ...paddingFor('Home'), '¹ Home']);
+});
+
+test('repeated plain replaceState calls keep the mark and start a fresh window after padding completes', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  const writes = markLoadedTab(page, browser);
+
+  for (let i = 0; i < 19; i++) {
+    page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+    assert.equal(page.title, '¹ Map', 'the mark stays while nothing needs writing');
+    timers.advance(100);
+    assert.equal(page.title, '¹ Map');
+    flushTitleChanges();
+  }
+  assert.deepEqual(page.writes.slice(writes), [], 'no writes before padding is due');
+  assert.equal(browser.pendingReplies.length, 0);
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(100); // t=2000, the first 2 s window ends
+  assert.equal(page.title, '¹ Map');
+  assert.deepEqual(
+    page.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map'],
+    'one padding burst ends the window',
+  );
+  flushTitleChanges();
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(499);
+  assert.equal(page.title, '¹ Map');
+  assert.deepEqual(
+    page.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map'],
+    'no burst before the fresh window has been quiet for 500 ms',
+  );
+  timers.advance(1);
+  assert.equal(page.title, '¹ Map');
+  assert.deepEqual(
+    page.writes.slice(writes),
+    [...markedPaddingFor('Map'), '¹ Map', ...markedPaddingFor('Map'), '¹ Map'],
+    'the next padding burst starts a fresh window',
+  );
+});
+
 // The pre-padding invariant at the page seam: a plain replaceState keeps the
 // displayed mark, but a new position or a page rewrite before the padding
 // never produces a marked write.

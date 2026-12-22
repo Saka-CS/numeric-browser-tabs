@@ -134,13 +134,21 @@
   //   the title the page had then.
   // - A same-document navigation is padded once the page's title has been
   //   quiet for 500 ms (2 s at most), so history keeps the page's new title.
-  //   One whose commit records the title is held unmarked from the navigation
-  //   until the padding, so the marked commit-time title is overwritten at
-  //   once and leaving early leaves no mark. A plain replaceState keeps its
-  //   displayed mark, but while a tab is not padded it never writes a marked
-  //   title: a new position or a page title rewrite before the padding takes
-  //   the mark off at once and it returns only after the padding, so none of
-  //   the later recorded changes carry the mark.
+  //   One whose commit records the title (a new URL or a user gesture) cancels
+  //   any pending padding, is held unmarked from the navigation until the
+  //   padding, and gets a fresh 500 ms quiet / 2 s maximum window from its own
+  //   time, so a late navigation is padded with its own page's title rather
+  //   than the previous one and its own title is padded before being marked.
+  //   The unmarked title replaces the marked commit-time title at once, so
+  //   leaving early leaves no mark. A plain replaceState keeps its displayed
+  //   mark, continues the current settling window (resetting the 500 ms quiet
+  //   timer while keeping the 2 s deadline), and starts a fresh window once
+  //   padding has completed. While a tab is not padded it never writes a
+  //   marked title: a new position or a page title rewrite before the padding
+  //   takes the mark off at once and it returns only after the padding, so
+  //   none of the later recorded changes carry the mark. A same-document
+  //   navigation during a full load or while awaiting a first title does not
+  //   start or move a settling window.
   // - A page restored from the back/forward cache (or a content script
   //   injected into a loaded page) is padded at once.
   // - A page with no title when its padding is due is held until it has one,
@@ -335,9 +343,22 @@
       currentEntryChanged(navigationType, { urlChanged = true, userActivated = false } = {}) {
         if (stopped || navigationType == null) return;
         if (state === 'loading' || state === 'awaitingTitle') return;
-        if (urlChanged || userActivated) hold();
-        if (state !== 'settling') startSettling();
-        else waitForQuiet();
+        if (urlChanged || userActivated) {
+          // A navigation that commits the title supersedes any pending
+          // padding: cancel it, hold the tab unmarked, and start a fresh
+          // settling window from this navigation's own time.
+          clearTimers();
+          hold();
+          startSettling();
+        } else if (state === 'settling') {
+          // A plain replaceState continues the current settling window,
+          // resetting only the quiet timer and keeping the 2 s deadline.
+          waitForQuiet();
+        } else {
+          // Once padding has completed, a plain replaceState starts a fresh
+          // settling window.
+          startSettling();
+        }
       },
       stop() {
         stopped = true;
