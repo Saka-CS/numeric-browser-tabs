@@ -438,3 +438,105 @@ test('a state-only update (updateCurrentEntry) is not a navigation and is never 
   assert.equal(page.title, '¹ Map');
   assert.equal(page.writes.length, writes);
 });
+
+test('a same-URL navigation without a user gesture keeps the mark and pads once the title has been quiet for 500 ms', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ Feed');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(499);
+  assert.equal(page.title, '¹ Feed');
+  assert.equal(page.writes.length, writes);
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Feed');
+  assert.deepEqual(page.writes.slice(writes), [...markedPaddingFor('Feed'), '¹ Feed']);
+});
+
+test('a page retitling itself after a same-document navigation is held unmarked until padded with the new title', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/', userActivated: false });
+  page.setTitle('Post');
+  flushTitleChanges();
+  assert.equal(page.title, 'Post', 'the page changed its own title, so the tab is held unmarked');
+
+  timers.advance(300);
+  page.setTitle('Post - Comments');
+  flushTitleChanges();
+  timers.advance(499);
+  assert.equal(page.title, 'Post - Comments', 'the quiet period restarted for the new title');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Post - Comments');
+  assert.deepEqual(page.writes.slice(writes), [...paddingFor('Post - Comments'), '¹ Post - Comments']);
+});
+
+test('a same-document navigation to a new URL (a hash link) is unmarked at once and marked again once padded', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Guide' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/guide#install', userActivated: false });
+  assert.equal(page.title, 'Guide', 'the URL changed, so the tab is unmarked at once');
+
+  timers.advance(499);
+  assert.equal(page.title, 'Guide');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Guide');
+  assert.deepEqual(page.writes.slice(writes), ['Guide', ...paddingFor('Guide'), '¹ Guide']);
+});
+
+test('a same-URL navigation made with a user gesture is unmarked at once too', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: true });
+
+  assert.equal(page.title, 'Map', 'the user gesture commits the title to history, so the mark is removed');
+  assert.deepEqual(page.writes.slice(writes), ['Map']);
+});
+
+test('a new-URL navigation while a same-URL one is settling unmarks the tab', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(200);
+  assert.equal(page.title, '¹ Map');
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/map#pins', userActivated: false });
+  assert.equal(page.title, 'Map');
+
+  timers.advance(500);
+  assert.equal(page.title, '¹ Map');
+  assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), '¹ Map']);
+});
+
+test('a same-document navigation during a full load leaves the tab held until the load pads it', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.setTitle('App');
+  flushTitleChanges();
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/app', userActivated: false });
+  timers.advance(3000);
+  assert.equal(page.title, 'App');
+  assert.deepEqual(page.writes, []);
+
+  page.load();
+  assert.equal(page.title, '¹ App');
+  assert.deepEqual(page.writes, [...paddingFor('App'), '¹ App']);
+});
