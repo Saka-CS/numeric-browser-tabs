@@ -540,3 +540,73 @@ test('a same-document navigation during a full load leaves the tab held until th
   assert.equal(page.title, '¹ App');
   assert.deepEqual(page.writes, [...paddingFor('App'), '¹ App']);
 });
+
+test('a full load whose load event never comes is padded 10 s after DOMContentLoaded', () => {
+  const { page, browser, timers } = loadPage({ title: 'Slow', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.domContentLoaded();
+  timers.advance(9999);
+  assert.equal(page.title, 'Slow', 'the hold and its position stay unmarked while waiting');
+  assert.deepEqual(page.writes, []);
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Slow');
+  assert.deepEqual(page.writes, [...paddingFor('Slow'), '¹ Slow']);
+  const writes = page.writes.length;
+  page.load();
+  assert.equal(page.writes.length, writes, 'load after the fallback pads nothing more');
+});
+
+test('a page with no title at load stays held, then is padded once its title arrives and settles', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.load();
+  assert.deepEqual(page.writes, [], 'nothing is written for a page with no title');
+
+  page.setTitle('Late');
+  flushTitleChanges();
+  assert.equal(page.title, 'Late');
+  timers.advance(499);
+  assert.equal(page.title, 'Late');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Late');
+  assert.deepEqual(page.writes, [...paddingFor('Late'), '¹ Late']);
+});
+
+test('a page that clears its title after padding and sets a new one is marked without padding again', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'A', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.load();
+  assert.equal(page.title, '¹ A');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.setTitle('');
+  flushTitleChanges();
+  page.setTitle('B');
+  flushTitleChanges();
+
+  assert.equal(page.title, '¹ B');
+  assert.deepEqual(page.writes.slice(writes), ['¹ B']);
+});
+
+test('a stopped copy pads nothing more when its old navigation timer falls due', () => {
+  const { page, browser, timers, reinject, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writesBeforeNavigation = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  reinject();
+  assert.equal(page.title, '¹ Feed');
+  const writesAfterReinjection = page.writes.length;
+  assert.deepEqual(
+    page.writes.slice(writesBeforeNavigation),
+    [...markedPaddingFor('Feed'), '¹ Feed'],
+    'only the new copy pads, immediately, keeping the displayed mark',
+  );
+
+  timers.advance(5000);
+  assert.equal(page.writes.length, writesAfterReinjection, 'the stopped copy pads nothing more');
+});
