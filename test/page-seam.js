@@ -164,6 +164,14 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
       navigator.userActivation.isActive = userActivated;
       navigation.dispatch('currententrychange', { navigationType, from });
     },
+    // navigation.updateCurrentEntry: the current entry's state changes without
+    // a navigation, reported with no navigation type, the same URL, and no
+    // active user gesture.
+    updateCurrentEntry() {
+      const from = { url: currentUrl };
+      navigator.userActivation.isActive = false;
+      navigation.dispatch('currententrychange', { navigationType: null, from });
+    },
   };
 }
 
@@ -228,6 +236,18 @@ function loadPage(options = {}) {
   const timers = fakeTimers(clock);
   const page = createFakePage(options);
   const browser = createFakeBrowser(options.browser);
+  // The content script's core time budget reads Date.now; it must advance
+  // with the same fake clock as the timers the script schedules through.
+  class FakeDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(clock.now());
+      else super(...args);
+    }
+
+    static now() {
+      return clock.now();
+    }
+  }
   const context = vm.createContext({
     chrome: browser.chrome,
     document: page.document,
@@ -237,6 +257,7 @@ function loadPage(options = {}) {
     setTimeout: timers.setTimer,
     clearTimeout: timers.clearTimer,
     MutationObserver: page.MutationObserver,
+    Date: FakeDate,
   });
   const runScript = (file) => vm.runInContext(readScript(file), context, { filename: file });
   runScript('core.js');

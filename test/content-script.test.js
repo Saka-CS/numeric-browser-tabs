@@ -368,3 +368,245 @@ test('running the content script again in the same context takes over and stops 
     'only the new copy handles pushed positions',
   );
 });
+
+// History padding rules, driven through the real content script against the
+// fake page and browser.
+
+// The 12-write padding burst for an own title: alternating it with the own
+// title plus an invisible zero-width space, starting and ending unmarked.
+const paddingFor = (own) => [
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
+];
+
+// Padding starting from a marked title writes the own title first, then the
+// same 12-write burst.
+const markedPaddingFor = (own) => [own, ...paddingFor(own)];
+
+test('a title that never settles after a same-document navigation is padded after 2 s', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '0' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ 0');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/ticker', userActivated: false });
+  assert.equal(page.title, '0', 'the new URL holds the tab unmarked');
+  flushTitleChanges();
+
+  for (let i = 1; i <= 19; i++) {
+    timers.advance(100);
+    page.setTitle(String(i));
+    flushTitleChanges();
+  }
+
+  timers.advance(99);
+  assert.equal(page.title, '19', 'the title is still held before the 2 s maximum');
+  assert.equal(page.writes.length, writes + 1, 'only the unmark write happened before padding');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ 19');
+  assert.deepEqual(page.writes.slice(writes), ['0', ...paddingFor('19'), '¹ 19']);
+});
+
+test('repeated replaceState calls never take the mark off and pad at most once per 2 s', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  for (let i = 0; i < 40; i++) {
+    page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+    timers.advance(100);
+    assert.equal(page.title, '¹ Map');
+    flushTitleChanges();
+  }
+
+  const bursts = page.writes.slice(writes).filter((title) => title === '¹ Map').length;
+  assert.equal(bursts, 2);
+});
+
+test('a state-only update (updateCurrentEntry) is not a navigation and is never padded', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.updateCurrentEntry();
+  timers.advance(5000);
+
+  assert.equal(page.title, '¹ Map');
+  assert.equal(page.writes.length, writes);
+});
+
+test('a same-URL navigation without a user gesture keeps the mark and pads once the title has been quiet for 500 ms', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ Feed');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(499);
+  assert.equal(page.title, '¹ Feed');
+  assert.equal(page.writes.length, writes);
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Feed');
+  assert.deepEqual(page.writes.slice(writes), [...markedPaddingFor('Feed'), '¹ Feed']);
+});
+
+test('a page retitling itself after a same-document navigation is held unmarked until padded with the new title', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/', userActivated: false });
+  page.setTitle('Post');
+  flushTitleChanges();
+  assert.equal(page.title, 'Post', 'the page changed its own title, so the tab is held unmarked');
+
+  timers.advance(300);
+  page.setTitle('Post - Comments');
+  flushTitleChanges();
+  timers.advance(499);
+  assert.equal(page.title, 'Post - Comments', 'the quiet period restarted for the new title');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Post - Comments');
+  assert.deepEqual(page.writes.slice(writes), [...paddingFor('Post - Comments'), '¹ Post - Comments']);
+});
+
+test('a same-document navigation to a new URL (a hash link) is unmarked at once and marked again once padded', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Guide' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/guide#install', userActivated: false });
+  assert.equal(page.title, 'Guide', 'the URL changed, so the tab is unmarked at once');
+
+  timers.advance(499);
+  assert.equal(page.title, 'Guide');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Guide');
+  assert.deepEqual(page.writes.slice(writes), ['Guide', ...paddingFor('Guide'), '¹ Guide']);
+});
+
+test('a same-URL navigation made with a user gesture is unmarked at once too', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: true });
+
+  assert.equal(page.title, 'Map', 'the user gesture commits the title to history, so the mark is removed');
+  assert.deepEqual(page.writes.slice(writes), ['Map']);
+});
+
+test('a new-URL navigation while a same-URL one is settling unmarks the tab', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(200);
+  assert.equal(page.title, '¹ Map');
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/map#pins', userActivated: false });
+  assert.equal(page.title, 'Map');
+
+  timers.advance(500);
+  assert.equal(page.title, '¹ Map');
+  assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), '¹ Map']);
+});
+
+test('a same-document navigation during a full load leaves the tab held until the load pads it', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.setTitle('App');
+  flushTitleChanges();
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/app', userActivated: false });
+  timers.advance(3000);
+  assert.equal(page.title, 'App');
+  assert.deepEqual(page.writes, []);
+
+  page.load();
+  assert.equal(page.title, '¹ App');
+  assert.deepEqual(page.writes, [...paddingFor('App'), '¹ App']);
+});
+
+test('a full load whose load event never comes is padded 10 s after DOMContentLoaded', () => {
+  const { page, browser, timers } = loadPage({ title: 'Slow', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.domContentLoaded();
+  timers.advance(9999);
+  assert.equal(page.title, 'Slow', 'the hold and its position stay unmarked while waiting');
+  assert.deepEqual(page.writes, []);
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Slow');
+  assert.deepEqual(page.writes, [...paddingFor('Slow'), '¹ Slow']);
+  const writes = page.writes.length;
+  page.load();
+  assert.equal(page.writes.length, writes, 'load after the fallback pads nothing more');
+});
+
+test('a page with no title at load stays held, then is padded once its title arrives and settles', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.load();
+  assert.deepEqual(page.writes, [], 'nothing is written for a page with no title');
+
+  page.setTitle('Late');
+  flushTitleChanges();
+  assert.equal(page.title, 'Late');
+  timers.advance(499);
+  assert.equal(page.title, 'Late');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ Late');
+  assert.deepEqual(page.writes, [...paddingFor('Late'), '¹ Late']);
+});
+
+test('a page that clears its title after padding and sets a new one is marked without padding again', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'A', readyState: 'loading' });
+  browser.releaseNext(1);
+  page.load();
+  assert.equal(page.title, '¹ A');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.setTitle('');
+  flushTitleChanges();
+  page.setTitle('B');
+  flushTitleChanges();
+
+  assert.equal(page.title, '¹ B');
+  assert.deepEqual(page.writes.slice(writes), ['¹ B']);
+});
+
+test('a stopped copy pads nothing more when its old navigation timer falls due', () => {
+  const { page, browser, timers, reinject, flushTitleChanges } = loadPage({ title: 'Feed' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writesBeforeNavigation = page.writes.length;
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  reinject();
+  assert.equal(page.title, '¹ Feed');
+  const writesAfterReinjection = page.writes.length;
+  assert.deepEqual(
+    page.writes.slice(writesBeforeNavigation),
+    [...markedPaddingFor('Feed'), '¹ Feed'],
+    'only the new copy pads, immediately, keeping the displayed mark',
+  );
+
+  timers.advance(5000);
+  assert.equal(page.writes.length, writesAfterReinjection, 'the stopped copy pads nothing more');
+});
