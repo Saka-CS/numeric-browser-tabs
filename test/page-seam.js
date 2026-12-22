@@ -32,8 +32,9 @@ function eventTarget() {
   };
 }
 
-// The page the content script sees: a title that records every write, document
-// and window events, navigation entries, and the extension's message listener.
+// The page the content script sees: a title that records the extension's
+// writes, document and window events, navigation entries, and title mutation
+// observation whose notices wait for the test to flush them.
 function createFakePage({ title = '', readyState = 'complete', url = 'https://example.com/' } = {}) {
   const document = eventTarget();
   const window = eventTarget();
@@ -214,6 +215,9 @@ function loadPage(options = {}) {
     clock,
     timers,
     context,
+    // Runs content.js again in the same global context, as a re-injection
+    // does: the new copy finds the takeover handle and stops the previous one.
+    reinject: () => runScript('content.js'),
     flushTitleChanges: () => page.flushTitleChanges(),
     settle: () => page.settle(),
   };

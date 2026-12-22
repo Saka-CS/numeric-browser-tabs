@@ -63,3 +63,27 @@ test('settling flushes queued title notices until the page rewrite is marked', (
   settle();
   assert.equal(page.title, '¹ Docs - edited');
 });
+
+test('running the content script again in the same context takes over and stops the previous copy', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  const firstCopy = browser.pendingReplies[0];
+
+  reinject();
+
+  assert.equal(browser.pendingReplies.length, 2, 'the new copy asks for its own position');
+  assert.deepEqual(page.writes, [...PADDING_DOCS, ...PADDING_DOCS], 'the new copy pads again');
+
+  firstCopy.reply(3);
+  assert.equal(page.title, 'Docs', 'the stopped copy ignores its held reply');
+
+  browser.pendingReplies[1].reply(1);
+  assert.equal(page.title, '¹ Docs');
+
+  browser.pushPosition(2);
+  assert.equal(page.title, '² Docs');
+  assert.equal(
+    page.writes.filter((title) => title === '² Docs').length,
+    1,
+    'only the new copy handles pushed positions',
+  );
+});
