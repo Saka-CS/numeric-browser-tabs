@@ -134,6 +134,23 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
     setReadyState(state) {
       loadState = state;
     },
+    // A document finishing parsing: the state becomes interactive and
+    // DOMContentLoaded fires at the document.
+    domContentLoaded() {
+      loadState = 'interactive';
+      document.dispatch('DOMContentLoaded', { type: 'DOMContentLoaded' });
+    },
+    // Every resource loaded: the state becomes complete and load fires at the
+    // window.
+    load() {
+      loadState = 'complete';
+      window.dispatch('load', { type: 'load' });
+    },
+    // A page coming back from the back/forward cache: pageshow fires at the
+    // window with persisted set.
+    restoreFromCache() {
+      window.dispatch('pageshow', { type: 'pageshow', persisted: true });
+    },
     dispatchDocument(type, event) {
       document.dispatch(type, event);
     },
