@@ -25,11 +25,19 @@
   globalThis.__numericTabsContent?.stop();
   let stopped = false;
 
-  const { createTabMarker, createHistoryPaddingController } = globalThis.NumericTabsCore;
+  const { createTabMarker, createHistoryPaddingController, shortcutPositionOf } =
+    globalThis.NumericTabsCore;
   const marker = createTabMarker({
     readTitle: () => document.title,
     writeTitle: (title) => { document.title = title; },
   });
+  // A tab that already shows a mark (a takeover, or a session-restored title)
+  // keeps it while its position is refreshed. The mark displayed in the title
+  // is the only hint available synchronously, so the marker takes its position
+  // from it before any padding; a title already showing that mark is not
+  // rewritten. The background's answer or push stays authoritative.
+  const displayedPosition = shortcutPositionOf(document.title);
+  if (displayedPosition !== null) marker.setPosition(displayedPosition);
   // Keeps the mark out of history (see core.js): told about every navigation
   // and title change, it holds the mark back and pads history as needed.
   const historyPadding = createHistoryPaddingController({
