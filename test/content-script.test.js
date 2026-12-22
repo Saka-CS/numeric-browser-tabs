@@ -7,29 +7,25 @@ const { loadPage } = require('./page-seam.js');
 
 const ZWSP = '\u200b';
 
-// The 12-write history padding burst for "Docs": the own title alternating
-// with the own title plus an invisible zero-width space, starting and ending
-// on the own title.
-const PADDING_DOCS = [
-  `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
-  `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
+// The 12-write history padding burst for an own title: alternating it with
+// the own title plus an invisible zero-width space, starting and ending
+// unmarked.
+const paddingFor = (own) => [
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
 ];
 
-// The same burst for the longer own title "Docs - Home".
-const PADDING_DOCS_HOME = [
-  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
-  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
-  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
-];
+// Padding starting from a marked title: the mark comes off in the first write,
+// then the same 12-write burst for the own title.
+const markedPaddingFor = (own) => [own, ...paddingFor(own)];
 
-// The 13-write padding burst starting from a marked "Docs": the own title
-// alternating with the own title plus an invisible zero-width space, ending on
-// the own title, then the mark restored.
-const PADDING_MARKED_DOCS = [
-  'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`,
-  'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`,
-  'Docs',
-];
+// Marks the loaded tab and settles the writes that causes, returning the write
+// count so a test can assert only what happens next.
+function markLoadedTab(page, browser) {
+  browser.releaseNext(1);
+  page.flushTitleChanges();
+  return page.writes.length;
+}
 
 test('a re-injected copy taking over a marked tab keeps the mark through immediate padding before its reply', () => {
   const { page, browser, reinject } = loadPage({ title: 'Docs' });
@@ -42,7 +38,7 @@ test('a re-injected copy taking over a marked tab keeps the mark through immedia
   assert.equal(page.title, '¹ Docs', 'the mark survives the padding burst while the reply is held');
   assert.deepEqual(
     page.writes.slice(writesBeforeReinjection),
-    [...PADDING_MARKED_DOCS, '¹ Docs'],
+    [...markedPaddingFor('Docs'), '¹ Docs'],
     'one immediate padding burst from the marked title, ending on the mark in the same task',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the new copy asks for its own position');
@@ -106,7 +102,7 @@ test('a back/forward-cache restore keeps the live known mark through immediate p
   assert.equal(page.title, '¹ Docs', 'the known mark stays in the same task before the refresh reply');
   assert.deepEqual(
     page.writes.slice(writesBeforeRestore),
-    [...PADDING_MARKED_DOCS, '¹ Docs'],
+    [...markedPaddingFor('Docs'), '¹ Docs'],
     'the live tab pads immediately from its marked title',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the restore asks for a refreshed position');
@@ -135,7 +131,7 @@ test('first injection into a loaded tab with a session-restored marked title kee
   assert.equal(page.title, '² Docs', 'the restored mark survives immediate padding while the reply is held');
   assert.deepEqual(
     page.writes,
-    [...PADDING_MARKED_DOCS, '² Docs'],
+    [...markedPaddingFor('Docs'), '² Docs'],
     'padding starts from the restored marked title and ends on it in the same task',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the script asks for the authoritative position');
@@ -150,7 +146,7 @@ test('a loaded page with an unmarked title pads at once and stays unmarked until
   const { page, browser } = loadPage({ title: 'Docs' });
 
   assert.equal(page.title, 'Docs', 'the tab stays on its own title while the reply is held');
-  assert.deepEqual(page.writes, PADDING_DOCS, 'history is padded before the position is known');
+  assert.deepEqual(page.writes, paddingFor('Docs'), 'history is padded before the position is known');
   assert.equal(browser.pendingReplies.length, 1, 'the script asked for its shortcut position');
 
   browser.releaseNext(1);
@@ -158,7 +154,7 @@ test('a loaded page with an unmarked title pads at once and stays unmarked until
   assert.equal(page.title, '¹ Docs');
   assert.deepEqual(
     page.writes,
-    [...PADDING_DOCS, '¹ Docs'],
+    [...paddingFor('Docs'), '¹ Docs'],
     'the padding ends on the own title, then the mark follows',
   );
 });
@@ -178,7 +174,7 @@ test('a full load with its position known before load is held unmarked through l
   page.load();
 
   assert.equal(page.title, '¹ Docs - Home');
-  assert.deepEqual(page.writes, [...PADDING_DOCS_HOME, '¹ Docs - Home']);
+  assert.deepEqual(page.writes, [...paddingFor('Docs - Home'), '¹ Docs - Home']);
 });
 
 test('a full load whose load event beats the first position reply is padded on load and marked only after the reply', () => {
@@ -187,12 +183,12 @@ test('a full load whose load event beats the first position reply is padded on l
   page.load();
 
   assert.equal(page.title, 'Docs', 'padding on load leaves the tab on its own unmarked title while the reply is held');
-  assert.deepEqual(page.writes, PADDING_DOCS);
+  assert.deepEqual(page.writes, paddingFor('Docs'));
 
   browser.releaseNext(1);
 
   assert.equal(page.title, '¹ Docs');
-  assert.deepEqual(page.writes, [...PADDING_DOCS, '¹ Docs']);
+  assert.deepEqual(page.writes, [...paddingFor('Docs'), '¹ Docs']);
 });
 
 test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
@@ -352,7 +348,7 @@ test('running the content script again in the same context takes over and stops 
   reinject();
 
   assert.equal(browser.pendingReplies.length, 2, 'the new copy asks for its own position');
-  assert.deepEqual(page.writes, [...PADDING_DOCS, ...PADDING_DOCS], 'the new copy pads again');
+  assert.deepEqual(page.writes, [...paddingFor('Docs'), ...paddingFor('Docs')], 'the new copy pads again');
 
   firstCopy.reply(3);
   assert.equal(page.title, 'Docs', 'the stopped copy ignores its held reply');
@@ -372,23 +368,10 @@ test('running the content script again in the same context takes over and stops 
 // History padding rules, driven through the real content script against the
 // fake page and browser.
 
-// The 12-write padding burst for an own title: alternating it with the own
-// title plus an invisible zero-width space, starting and ending unmarked.
-const paddingFor = (own) => [
-  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
-  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
-];
-
-// Padding starting from a marked title writes the own title first, then the
-// same 12-write burst.
-const markedPaddingFor = (own) => [own, ...paddingFor(own)];
-
 test('a title that never settles after a same-document navigation is padded after 2 s', () => {
   const { page, browser, timers, flushTitleChanges } = loadPage({ title: '0' });
-  browser.releaseNext(1);
+  const writes = markLoadedTab(page, browser);
   assert.equal(page.title, '¹ 0');
-  flushTitleChanges();
-  const writes = page.writes.length;
 
   page.navigate({ navigationType: 'push', url: 'https://example.com/ticker', userActivated: false });
   assert.equal(page.title, '0', 'the new URL holds the tab unmarked');
@@ -411,9 +394,7 @@ test('a title that never settles after a same-document navigation is padded afte
 
 test('repeated replaceState calls never take the mark off and pad at most once per 2 s', () => {
   const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const writes = markLoadedTab(page, browser);
 
   for (let i = 0; i < 40; i++) {
     page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
@@ -427,10 +408,8 @@ test('repeated replaceState calls never take the mark off and pad at most once p
 });
 
 test('a state-only update (updateCurrentEntry) is not a navigation and is never padded', () => {
-  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const { page, browser, timers } = loadPage({ title: 'Map' });
+  const writes = markLoadedTab(page, browser);
 
   page.updateCurrentEntry();
   timers.advance(5000);
@@ -440,11 +419,9 @@ test('a state-only update (updateCurrentEntry) is not a navigation and is never 
 });
 
 test('a same-URL navigation without a user gesture keeps the mark and pads once the title has been quiet for 500 ms', () => {
-  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
-  browser.releaseNext(1);
+  const { page, browser, timers } = loadPage({ title: 'Feed' });
+  const writes = markLoadedTab(page, browser);
   assert.equal(page.title, '¹ Feed');
-  flushTitleChanges();
-  const writes = page.writes.length;
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
   timers.advance(499);
@@ -458,9 +435,7 @@ test('a same-URL navigation without a user gesture keeps the mark and pads once 
 
 test('a page retitling itself after a same-document navigation is held unmarked until padded with the new title', () => {
   const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const writes = markLoadedTab(page, browser);
 
   page.navigate({ navigationType: 'push', url: 'https://example.com/', userActivated: false });
   page.setTitle('Post');
@@ -479,10 +454,8 @@ test('a page retitling itself after a same-document navigation is held unmarked 
 });
 
 test('a same-document navigation to a new URL (a hash link) is unmarked at once and marked again once padded', () => {
-  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Guide' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const { page, browser, timers } = loadPage({ title: 'Guide' });
+  const writes = markLoadedTab(page, browser);
 
   page.navigate({ navigationType: 'push', url: 'https://example.com/guide#install', userActivated: false });
   assert.equal(page.title, 'Guide', 'the URL changed, so the tab is unmarked at once');
@@ -496,10 +469,8 @@ test('a same-document navigation to a new URL (a hash link) is unmarked at once 
 });
 
 test('a same-URL navigation made with a user gesture is unmarked at once too', () => {
-  const { page, browser, flushTitleChanges } = loadPage({ title: 'Map' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const { page, browser } = loadPage({ title: 'Map' });
+  const writes = markLoadedTab(page, browser);
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: true });
 
@@ -508,10 +479,8 @@ test('a same-URL navigation made with a user gesture is unmarked at once too', (
 });
 
 test('a new-URL navigation while a same-URL one is settling unmarks the tab', () => {
-  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writes = page.writes.length;
+  const { page, browser, timers } = loadPage({ title: 'Map' });
+  const writes = markLoadedTab(page, browser);
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
   timers.advance(200);
@@ -592,10 +561,8 @@ test('a page that clears its title after padding and sets a new one is marked wi
 });
 
 test('a stopped copy pads nothing more when its old navigation timer falls due', () => {
-  const { page, browser, timers, reinject, flushTitleChanges } = loadPage({ title: 'Feed' });
-  browser.releaseNext(1);
-  flushTitleChanges();
-  const writesBeforeNavigation = page.writes.length;
+  const { page, browser, timers, reinject } = loadPage({ title: 'Feed' });
+  const writesBeforeNavigation = markLoadedTab(page, browser);
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
   reinject();

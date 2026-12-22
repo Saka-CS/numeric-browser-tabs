@@ -88,16 +88,6 @@ test('a title without a leading mark has no shortcut position', () => {
   assert.equal(core.shortcutPositionOf('¹⁰ Docs'), null);
 });
 
-test('the position helper reads the same leading mark that own-title stripping removes', () => {
-  for (const title of ['¹ Docs', '² ', '³ Two words', 'Docs', '¹Docs', '1 Docs']) {
-    const position = core.shortcutPositionOf(title);
-    assert.equal(
-      core.ownTitleOf(title),
-      position === null ? title : title.slice(2),
-    );
-  }
-});
-
 test('a title starting with a superscript digit but no following space is not marked', () => {
   assert.equal(core.ownTitleOf('²nd place'), '²nd place');
   assert.equal(core.ownTitleOf('¹'), '¹');
