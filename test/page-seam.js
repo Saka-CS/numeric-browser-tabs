@@ -170,13 +170,21 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
 // The browser side: the extension the content script talks to. Position
 // requests stay pending until the test answers them, so the title can be
 // asserted while the reply is held.
-function createFakeBrowser() {
+function createFakeBrowser({ sendsFail = false } = {}) {
   const pendingReplies = [];
   const messageListeners = [];
+  let identityLost = false;
+  let callsFail = sendsFail;
   const runtime = {
-    id: 'fake-extension',
+    // An extension reload leaves the old copy without a runtime identity: its
+    // `chrome.runtime.id` is gone, so it can no longer reach the extension.
+    get id() {
+      return identityLost ? undefined : 'fake-extension';
+    },
     lastError: undefined,
     sendMessage(message, callback) {
+      // An invalidated extension context makes calls into it throw.
+      if (callsFail) throw new Error('Extension context invalidated.');
       pendingReplies.push({
         message,
         reply(position) {
@@ -191,12 +199,20 @@ function createFakeBrowser() {
     },
   };
 
+  function pushMessage(message) {
+    for (const fn of messageListeners) fn(message);
+  }
+
   return {
     chrome: { runtime },
     runtime,
     pendingReplies,
+    becomeOrphan() {
+      identityLost = true;
+    },
+    pushMessage,
     pushPosition(position) {
-      for (const fn of messageListeners) fn({ type: 'shortcutPosition', position });
+      pushMessage({ type: 'shortcutPosition', position });
     },
     releaseNext(position) {
       pendingReplies.shift()?.reply(position);
@@ -211,7 +227,7 @@ function loadPage(options = {}) {
   const clock = fakeClock();
   const timers = fakeTimers(clock);
   const page = createFakePage(options);
-  const browser = createFakeBrowser();
+  const browser = createFakeBrowser(options.browser);
   const context = vm.createContext({
     chrome: browser.chrome,
     document: page.document,
@@ -235,6 +251,14 @@ function loadPage(options = {}) {
     // Runs content.js again in the same global context, as a re-injection
     // does: the new copy finds the takeover handle and stops the previous one.
     reinject: () => runScript('content.js'),
+    // Simulates an extension reload: the next copy injected talks to a fresh
+    // extension context, while the previous copy keeps the runtime it had.
+    // Returns the new fake browser.
+    reloadExtension() {
+      const next = createFakeBrowser();
+      context.chrome = next.chrome;
+      return next;
+    },
     flushTitleChanges: () => page.flushTitleChanges(),
     settle: () => page.settle(),
   };
