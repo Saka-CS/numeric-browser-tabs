@@ -15,6 +15,13 @@ const PADDING_DOCS = [
   `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs', `Docs${ZWSP}`, 'Docs',
 ];
 
+// The same burst for the longer own title "Docs - Home".
+const PADDING_DOCS_HOME = [
+  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
+  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
+  `Docs - Home${ZWSP}`, 'Docs - Home', `Docs - Home${ZWSP}`, 'Docs - Home',
+];
+
 // The 13-write padding burst starting from a marked "Docs": the own title
 // alternating with the own title plus an invisible zero-width space, ending on
 // the own title, then the mark restored.
@@ -102,6 +109,38 @@ test('a loaded page with an unmarked title pads at once and stays unmarked until
     [...PADDING_DOCS, '¹ Docs'],
     'the padding ends on the own title, then the mark follows',
   );
+});
+
+test('a full load with its position known before load is held unmarked through loading and title changes, then padded and marked on load', () => {
+  const { page, browser, flushTitleChanges } = loadPage({ title: 'Docs', readyState: 'loading' });
+  browser.releaseNext(1);
+  assert.equal(page.title, 'Docs', 'the position is known but the tab is still loading');
+
+  page.setTitle('Docs - Home');
+  flushTitleChanges();
+  assert.equal(page.title, 'Docs - Home', 'the page changes its own title while the load is held');
+  page.domContentLoaded();
+  assert.equal(page.title, 'Docs - Home', 'the tab stays unmarked through DOMContentLoaded');
+  assert.deepEqual(page.writes, [], 'nothing was written before load');
+
+  page.load();
+
+  assert.equal(page.title, '¹ Docs - Home');
+  assert.deepEqual(page.writes, [...PADDING_DOCS_HOME, '¹ Docs - Home']);
+});
+
+test('a full load whose load event beats the first position reply is padded on load and marked only after the reply', () => {
+  const { page, browser } = loadPage({ title: 'Docs', readyState: 'loading' });
+  page.domContentLoaded();
+  page.load();
+
+  assert.equal(page.title, 'Docs', 'padding on load leaves the tab on its own unmarked title while the reply is held');
+  assert.deepEqual(page.writes, PADDING_DOCS);
+
+  browser.releaseNext(1);
+
+  assert.equal(page.title, '¹ Docs');
+  assert.deepEqual(page.writes, [...PADDING_DOCS, '¹ Docs']);
 });
 
 test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
