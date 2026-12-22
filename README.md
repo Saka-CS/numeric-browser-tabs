@@ -28,17 +28,20 @@ see re-marked.
 node --test
 ```
 
-The tests cover `core.js`, the pure module that holds every marking decision
-(history padding's navigation handling included, with fake timers), and
-`background.js`'s bookmark handling against a fake browser. The rest of
-`background.js` and all of `content.js` are thin glue and are checked by hand
-in the browser.
+The tests cover `core.js`, including the unified `createTabTitle` module that
+owns all title state, timers, history padding, the pre-padding hold and contest
+tracking and is the only writer of the page title, and `background.js`'s
+bookmark handling against a fake browser. `content.js` is thin event and timer
+wiring only; its page seam is tested automatically by running the real content
+script and core against a fake page and browser.
 
 ## Files
 
 - `core.js`: pure decisions (shortcut positions, marking, own titles, history
-  padding). Loads as a classic content script, via `importScripts` in the
-  service worker, and via `require` in Node.
+  padding) and the unified `createTabTitle` module, which owns all title state,
+  timers, padding, hold and contest tracking and is the only title writer.
+  Loads as a classic content script, via `importScripts` in the service
+  worker, and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" and
   pushes new positions when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
@@ -47,7 +50,9 @@ in the browser.
   renames a bookmark back to its tab's own title when a rename gives it an
   open tab's marked title (the Ctrl+D bubble writes the marked name back when
   it closes). Other renames are left alone.
-- `content.js`: runs in each page's top frame, applies the mark, and reports
-  navigations and title changes for history padding.
-- `test/`: `node --test` suite for `core.js`, plus `background.js` bookmark
-  handling against a fake browser.
+- `content.js`: runs in each page's top frame; thin event and timer wiring
+  that reports page and browser events to `createTabTitle`. It makes no title
+  decisions and performs no title writes.
+- `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling
+  against a fake browser, and automated page-seam tests for `content.js`
+  against a fake page and browser.

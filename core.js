@@ -144,9 +144,11 @@
   //   mark, continues the current settling window (resetting the 500 ms quiet
   //   timer while keeping the 2 s deadline), and starts a fresh window once
   //   padding has completed. While a tab is not padded it never writes a
-  //   marked title: a new position or a page title rewrite before the padding
-  //   takes the mark off at once and it returns only after the padding, so
-  //   none of the later recorded changes carry the mark. A same-document
+  //   marked title: a new position, or a page rewrite that would carry a
+  //   mark, takes any displayed mark off first by writing the own title (if
+  //   the page already set its own unmarked title, nothing is written); the
+  //   mark returns only after the padding, so none of the later recorded
+  //   changes carry the mark. A same-document
   //   navigation during a full load or while awaiting a first title does not
   //   start or move a settling window.
   // - A page restored from the back/forward cache (or a content script
@@ -168,15 +170,15 @@
     let position = null;
     let positionKnown = false;
     let positionsApplied = 0;
-    let held = false;
     let stopped = false;
     const contest = createContestTracker({ now });
 
+    // The state is also the hold: only 'padded' may write a marked title.
     // 'loading': a full load, held until it has loaded.
     // 'settling': waiting for the title to settle after a same-document
     //   navigation, or for a title that arrived while held.
     // 'awaitingTitle': held, padding due as soon as there is a title.
-    // 'padded': padding done for this navigation; marked freely.
+    // 'padded': padding done for this navigation; the mark may be written.
     let state = 'padded';
     let settleTimer = null;
     let fallbackTimer = null;
@@ -192,7 +194,7 @@
     // would record the mark before the padding could overwrite it.
     function pendingWrite(current) {
       if (state !== 'padded') return null;
-      if (held || !positionKnown || contest.isContested()) return null;
+      if (!positionKnown || contest.isContested()) return null;
       // A page with no title yet has nothing to mark. Writing one anyway makes
       // the browser create a <title> ahead of the page's own, which then
       // shadows it; the mark goes on once the page sets a title.
@@ -214,7 +216,7 @@
       // the displayed mark off at once so leaving early cannot record it, and
       // let the padding apply the latest position when it is due.
       if (state !== 'padded') {
-        if (changed) hold();
+        if (changed) unmark();
         return;
       }
       const current = readTitle();
@@ -222,15 +224,17 @@
       if (wanted !== null) writeTitle(wanted);
     }
 
-    function hold() {
-      held = true;
+    // A held tab never writes a marked title. Take a displayed mark off at
+    // once, writing the own title; if the page already shows its own title,
+    // nothing needs writing before padding.
+    function unmark() {
       const current = readTitle();
       const ownTitle = ownTitleOf(current);
       if (current !== ownTitle) writeTitle(ownTitle);
     }
 
+    // Entering 'padded' releases the hold: apply the mark if the tab qualifies.
     function release() {
-      held = false;
       const wanted = pendingWrite(readTitle());
       if (wanted !== null) writeTitle(wanted);
     }
@@ -261,7 +265,7 @@
       const titles = historyPaddingTitles(readTitle(), HISTORY_TITLE_CHANGES);
       if (titles.length === 0) {
         state = 'awaitingTitle';
-        hold();
+        unmark();
         return;
       }
       for (const title of titles) writeTitle(title);
@@ -308,7 +312,7 @@
         if (stopped) return;
         if (state === 'settling') {
           const current = own();
-          if (current !== ownAtNavigation) hold();
+          if (current !== ownAtNavigation) unmark();
           if (current !== ownBeingSettled) waitForQuiet();
         } else if (state === 'awaitingTitle' && own() !== '') {
           startSettling();
@@ -320,7 +324,7 @@
         if (stopped) return;
         clearTimers();
         state = 'loading';
-        hold();
+        unmark();
       },
       domContentLoaded() {
         if (stopped || state !== 'loading') return;
@@ -348,8 +352,8 @@
           // padding: cancel it, hold the tab unmarked, and start a fresh
           // settling window from this navigation's own time.
           clearTimers();
-          hold();
           startSettling();
+          unmark();
         } else if (state === 'settling') {
           // A plain replaceState continues the current settling window,
           // resetting only the quiet timer and keeping the 2 s deadline.
