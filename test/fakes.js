@@ -9,6 +9,38 @@ function fakeClock() {
   return clock;
 }
 
+// Timers driven by the fake clock: advance(ms) fires every timer that falls
+// due, in order. The glue supplies these as setTimeout/clearTimeout.
+function fakeTimers(clock) {
+  let nextId = 1;
+  const pending = new Map();
+  return {
+    setTimer(fn, ms) {
+      const id = nextId++;
+      pending.set(id, { fn, at: clock.time + ms });
+      return id;
+    },
+    clearTimer(id) {
+      pending.delete(id);
+    },
+    advance(ms) {
+      const end = clock.time + ms;
+      for (;;) {
+        let due = null;
+        for (const [id, timer] of pending) {
+          if (timer.at <= end && (due === null || timer.at < pending.get(due).at)) due = id;
+        }
+        if (due === null) break;
+        const { fn, at } = pending.get(due);
+        pending.delete(due);
+        clock.time = at;
+        fn();
+      }
+      clock.time = end;
+    },
+  };
+}
+
 // A stand-in for the page's document.title, recording every write a marker
 // makes. page.addMarker() adds another marker on the same page (the content
 // script injected more than once). page.fight() is one round of a page that
@@ -39,4 +71,4 @@ function recordRemarks(tracker, clock, count) {
   }
 }
 
-module.exports = { fakeClock, fakePage, recordRemarks };
+module.exports = { fakeClock, fakeTimers, fakePage, recordRemarks };
