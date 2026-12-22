@@ -73,82 +73,6 @@
     return shortcutPositionOf(title) === null ? title : title.slice(2);
   }
 
-  // Keeps one tab's title marked. The glue supplies title access and reports
-  // the tab's shortcut position and every observed title change. Re-marks the
-  // page forces are fed to a contest tracker; once the tab is contested it is
-  // left with its own title until its shortcut position changes.
-  //
-  // The position arrives two ways: pushed by the background (setPosition), or
-  // as the answer to a request (requestPosition). An answer may have been
-  // worked out before a move whose push already arrived, so it is applied only
-  // if no other position was applied since its request was made.
-  function createTabMarker({ readTitle, writeTitle, now = Date.now }) {
-    let position = null;
-    let positionKnown = false;
-    let positionsApplied = 0;
-    let held = false;
-    const contest = createContestTracker({ now });
-
-    // The title the tab should show now, or null when it already shows it (so
-    // the observer seeing the extension's own write ends there, not looping).
-    function pendingWrite(current) {
-      if (held || !positionKnown || contest.isContested()) return null;
-      // A page with no title yet has nothing to mark. Writing one anyway makes
-      // the browser create a <title> ahead of the page's own, which then
-      // shadows it; the mark goes on once the page sets a title.
-      if (ownTitleOf(current) === '') return null;
-      const wanted = markTitle(current, position);
-      return current === wanted ? null : wanted;
-    }
-
-    function applyPosition(newPosition) {
-      // Only a different position earns a fresh attempt; a resend of the
-      // same one (the background waking up) does not.
-      if (positionKnown && newPosition !== position) contest.reset();
-      position = newPosition;
-      positionKnown = true;
-      positionsApplied++;
-      const current = readTitle();
-      const wanted = pendingWrite(current);
-      if (wanted !== null) writeTitle(wanted);
-    }
-
-    return {
-      setPosition: applyPosition,
-      hold() {
-        held = true;
-        const current = readTitle();
-        const own = ownTitleOf(current);
-        if (current !== own) writeTitle(own);
-      },
-      release() {
-        held = false;
-        const wanted = pendingWrite(readTitle());
-        if (wanted !== null) writeTitle(wanted);
-      },
-      requestPosition() {
-        const appliedAtRequest = positionsApplied;
-        return (answeredPosition) => {
-          if (positionsApplied === appliedAtRequest) applyPosition(answeredPosition);
-        };
-      },
-      // The page changed its title: its unmarked text is the new own title,
-      // and the mark is put back on it, unless the page keeps undoing it.
-      titleChanged() {
-        const current = readTitle();
-        const wanted = pendingWrite(current);
-        if (wanted === null) return;
-        contest.recordRemark();
-        if (!contest.isContested()) {
-          writeTitle(wanted);
-          return;
-        }
-        const own = ownTitleOf(current);
-        if (current !== own) writeTitle(own);
-      },
-    };
-  }
-
   // Counts re-marks the page forced. More than 10 within 2 seconds makes the
   // tab contested, and it stays contested until reset().
   const CONTEST_LIMIT = 10;
@@ -220,23 +144,30 @@
   // - A page with no title when its padding is due is held until it has one,
   //   then padded once that title settles.
   //
-  // The glue reports page events and every observed title change (titleChanged
-  // here instead of on the marker), and supplies timers.
+  // The glue reports page events and every observed title change, and supplies
+  // timers.
   const HISTORY_TITLE_CHANGES = 12; // above kMaxTitleChanges, for margin
   const TITLE_SETTLE_MS = 500;
   const TITLE_SETTLE_MAX_MS = 2000; // a title that never settles is padded anyway
   const LOAD_FALLBACK_MS = 10000; // after DOMContentLoaded, if load never comes
 
-  function createHistoryPaddingController({
-    marker, readTitle, writeTitle, setTimer, clearTimer, now = Date.now,
-  }) {
+  // One module owns all of a tab's title state and is the only writer of the
+  // page title. It keeps the mark out of history by holding the mark back
+  // during loads and same-document navigations and padding history when due.
+  function createTabTitle({ readTitle, writeTitle, setTimer, clearTimer, now = Date.now }) {
+    let position = null;
+    let positionKnown = false;
+    let positionsApplied = 0;
+    let held = false;
+    let stopped = false;
+    const contest = createContestTracker({ now });
+
     // 'loading': a full load, held until it has loaded.
     // 'settling': waiting for the title to settle after a same-document
     //   navigation, or for a title that arrived while held.
     // 'awaitingTitle': held, padding due as soon as there is a title.
     // 'padded': padding done for this navigation; marked freely.
     let state = 'padded';
-    let stopped = false;
     let settleTimer = null;
     let fallbackTimer = null;
     let settleDeadline = 0;
@@ -244,6 +175,57 @@
     let ownBeingSettled = null;
 
     const own = () => ownTitleOf(readTitle());
+
+    // The title the tab should show now, or null when it already shows it (so
+    // the observer seeing the extension's own write ends there, not looping).
+    function pendingWrite(current) {
+      if (held || !positionKnown || contest.isContested()) return null;
+      // A page with no title yet has nothing to mark. Writing one anyway makes
+      // the browser create a <title> ahead of the page's own, which then
+      // shadows it; the mark goes on once the page sets a title.
+      if (ownTitleOf(current) === '') return null;
+      const wanted = markTitle(current, position);
+      return current === wanted ? null : wanted;
+    }
+
+    function applyPosition(newPosition) {
+      if (stopped) return;
+      // Only a different position earns a fresh attempt; a resend of the
+      // same one (the background waking up) does not.
+      if (positionKnown && newPosition !== position) contest.reset();
+      position = newPosition;
+      positionKnown = true;
+      positionsApplied++;
+      const current = readTitle();
+      const wanted = pendingWrite(current);
+      if (wanted !== null) writeTitle(wanted);
+    }
+
+    function hold() {
+      held = true;
+      const current = readTitle();
+      const ownTitle = ownTitleOf(current);
+      if (current !== ownTitle) writeTitle(ownTitle);
+    }
+
+    function release() {
+      held = false;
+      const wanted = pendingWrite(readTitle());
+      if (wanted !== null) writeTitle(wanted);
+    }
+
+    function reapplyPageTitle() {
+      const current = readTitle();
+      const wanted = pendingWrite(current);
+      if (wanted === null) return;
+      contest.recordRemark();
+      if (!contest.isContested()) {
+        writeTitle(wanted);
+        return;
+      }
+      const ownTitle = ownTitleOf(current);
+      if (current !== ownTitle) writeTitle(ownTitle);
+    }
 
     function clearTimers() {
       if (settleTimer !== null) clearTimer(settleTimer);
@@ -253,16 +235,17 @@
     }
 
     function pad() {
+      if (stopped) return;
       clearTimers();
       const titles = historyPaddingTitles(readTitle(), HISTORY_TITLE_CHANGES);
       if (titles.length === 0) {
         state = 'awaitingTitle';
-        marker.hold();
+        hold();
         return;
       }
       for (const title of titles) writeTitle(title);
       state = 'padded';
-      marker.release();
+      release();
     }
 
     function waitForQuiet() {
@@ -282,13 +265,41 @@
       waitForQuiet();
     }
 
+    // The initial title may already carry a mark (a takeover, or a
+    // session-restored title). That displayed mark seeds the position until an
+    // authoritative one arrives.
+    const displayedPosition = shortcutPositionOf(readTitle());
+    if (displayedPosition !== null) applyPosition(displayedPosition);
+
     return {
+      setPosition: applyPosition,
+      requestPosition() {
+        const appliedAtRequest = positionsApplied;
+        return (answeredPosition) => {
+          if (stopped) return;
+          if (positionsApplied === appliedAtRequest) applyPosition(answeredPosition);
+        };
+      },
+      // The page changed its title: the title module holds or pads for a
+      // navigation first, then re-marks the new own title unless the page keeps
+      // undoing it.
+      titleChanged() {
+        if (stopped) return;
+        if (state === 'settling') {
+          const current = own();
+          if (current !== ownAtNavigation) hold();
+          if (current !== ownBeingSettled) waitForQuiet();
+        } else if (state === 'awaitingTitle' && own() !== '') {
+          startSettling();
+        }
+        reapplyPageTitle();
+      },
       // A full load has begun (or is still going when the script arrives).
       loading() {
         if (stopped) return;
         clearTimers();
         state = 'loading';
-        marker.hold();
+        hold();
       },
       domContentLoaded() {
         if (stopped || state !== 'loading') return;
@@ -311,21 +322,9 @@
       currentEntryChanged(navigationType, { urlChanged = true, userActivated = false } = {}) {
         if (stopped || navigationType == null) return;
         if (state === 'loading' || state === 'awaitingTitle') return;
-        if (urlChanged || userActivated) marker.hold();
+        if (urlChanged || userActivated) hold();
         if (state !== 'settling') startSettling();
         else waitForQuiet();
-      },
-      titleChanged() {
-        if (!stopped) {
-          if (state === 'settling') {
-            const current = own();
-            if (current !== ownAtNavigation) marker.hold();
-            if (current !== ownBeingSettled) waitForQuiet();
-          } else if (state === 'awaitingTitle' && own() !== '') {
-            startSettling();
-          }
-        }
-        marker.titleChanged();
       },
       stop() {
         stopped = true;
@@ -359,9 +358,9 @@
 
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    markTitle, ownTitleOf, shortcutPositionOf, createTabMarker, newBookmarkDecision,
+    markTitle, ownTitleOf, shortcutPositionOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
-    createContestTracker, historyPaddingTitles, createHistoryPaddingController,
+    createContestTracker, historyPaddingTitles,
   };
 
   if (typeof module === 'object' && module.exports) {

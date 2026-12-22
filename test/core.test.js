@@ -13,6 +13,12 @@ test('core loads as a classic script and exposes NumericTabsCore on the global',
   assert.equal(context.NumericTabsCore.markTitle('GitHub', 1), '¹ GitHub');
 });
 
+test('core exposes createTabTitle and no longer exports the split title modules', () => {
+  assert.equal(typeof core.createTabTitle, 'function');
+  assert.equal(core.createTabMarker, undefined);
+  assert.equal(core.createHistoryPaddingController, undefined);
+});
+
 test('a window with 3 tabs gives shortcut positions 1, 2, 3', () => {
   assert.deepEqual(core.shortcutPositionsForWindow(3), [1, 2, 3]);
 });

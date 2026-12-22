@@ -1,6 +1,6 @@
 'use strict';
 // Shared fakes for the core's tests. Not a test file itself.
-const { createTabMarker, ownTitleOf } = require('../core.js');
+const { createTabTitle, ownTitleOf } = require('../core.js');
 
 // A clock the test moves by hand, in milliseconds.
 function fakeClock() {
@@ -41,26 +41,31 @@ function fakeTimers(clock) {
   };
 }
 
-// A stand-in for the page's document.title, recording every write a marker
-// makes. page.addMarker() adds another marker on the same page (the content
-// script injected more than once). page.fight() is one round of a page that
-// undoes the mark straight after every write, as a contested tab's page does:
-// while page.fighting, the page strips the mark, the observer reports it, and
-// 50 ms pass.
-function fakePage(initialTitle, { clock = fakeClock() } = {}) {
-  const page = { title: initialTitle, writes: [], fighting: true };
-  page.addMarker = () => createTabMarker({
-    readTitle: () => page.title,
-    writeTitle: (title) => { page.title = title; page.writes.push(title); },
+// A fake page title driven by one title module, with a fake clock and fake
+// timers. `tab.module` is the module; `tab.title` is what the page shows;
+// `tab.writes` records every write the module makes.
+function fakeTitle(initialTitle, { clock = fakeClock(), timers = fakeTimers(clock) } = {}) {
+  const tab = {
+    title: initialTitle,
+    writes: [],
+    clock,
+    timers,
+    fighting: true,
+  };
+  tab.createTitle = () => createTabTitle({
+    readTitle: () => tab.title,
+    writeTitle: (title) => { tab.title = title; tab.writes.push(title); },
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
     now: clock.now,
   });
-  page.marker = page.addMarker();
-  page.fight = () => {
-    if (page.fighting) page.title = ownTitleOf(page.title);
-    page.marker.titleChanged();
+  tab.module = tab.createTitle();
+  tab.fight = () => {
+    if (tab.fighting) tab.title = ownTitleOf(tab.title);
+    tab.module.titleChanged();
     clock.time += 50;
   };
-  return page;
+  return tab;
 }
 
 // Records `count` re-marks on a contest tracker, 100 ms apart.
@@ -71,4 +76,4 @@ function recordRemarks(tracker, clock, count) {
   }
 }
 
-module.exports = { fakeClock, fakeTimers, fakePage, recordRemarks };
+module.exports = { fakeClock, fakeTimers, fakeTitle, recordRemarks };
