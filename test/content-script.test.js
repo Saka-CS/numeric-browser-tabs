@@ -368,3 +368,60 @@ test('running the content script again in the same context takes over and stops 
     'only the new copy handles pushed positions',
   );
 });
+
+// History padding rules, driven through the real content script against the
+// fake page and browser.
+
+// The 12-write padding burst for an own title: alternating it with the own
+// title plus an invisible zero-width space, starting and ending unmarked.
+const paddingFor = (own) => [
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
+  `${own}${ZWSP}`, own, `${own}${ZWSP}`, own, `${own}${ZWSP}`, own,
+];
+
+// Padding starting from a marked title writes the own title first, then the
+// same 12-write burst.
+const markedPaddingFor = (own) => [own, ...paddingFor(own)];
+
+test('a title that never settles after a same-document navigation is padded after 2 s', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: '0' });
+  browser.releaseNext(1);
+  assert.equal(page.title, '¹ 0');
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  page.navigate({ navigationType: 'push', url: 'https://example.com/ticker', userActivated: false });
+  assert.equal(page.title, '0', 'the new URL holds the tab unmarked');
+  flushTitleChanges();
+
+  for (let i = 1; i <= 19; i++) {
+    timers.advance(100);
+    page.setTitle(String(i));
+    flushTitleChanges();
+  }
+
+  timers.advance(99);
+  assert.equal(page.title, '19', 'the title is still held before the 2 s maximum');
+  assert.equal(page.writes.length, writes + 1, 'only the unmark write happened before padding');
+
+  timers.advance(1);
+  assert.equal(page.title, '¹ 19');
+  assert.deepEqual(page.writes.slice(writes), ['0', ...paddingFor('19'), '¹ 19']);
+});
+
+test('repeated replaceState calls never take the mark off and pad at most once per 2 s', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Map' });
+  browser.releaseNext(1);
+  flushTitleChanges();
+  const writes = page.writes.length;
+
+  for (let i = 0; i < 40; i++) {
+    page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+    timers.advance(100);
+    assert.equal(page.title, '¹ Map');
+    flushTitleChanges();
+  }
+
+  const bursts = page.writes.slice(writes).filter((title) => title === '¹ Map').length;
+  assert.equal(bursts, 2);
+});
