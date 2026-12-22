@@ -11,7 +11,10 @@ const ROOT = path.join(__dirname, '..');
 const readScript = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // A stand-in for an EventTarget: listeners added, removed and dispatched by
-// the test, with `once` honoured as a browser honours it.
+// the test, with `once` honoured as a browser honours it. Kept custom rather
+// than using Node's EventTarget so tests dispatch plain event objects
+// synchronously and a throwing listener fails at the dispatch site instead of
+// surfacing later as an uncaught exception.
 function eventTarget() {
   const listeners = new Map();
   return {
