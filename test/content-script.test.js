@@ -142,6 +142,38 @@ test('first injection into a loaded tab with a session-restored marked title kee
   assert.deepEqual(page.writes.slice(-1), ['⁴ Docs']);
 });
 
+test('a session-restored marked title becomes unmarked when its authoritative position reply is null', () => {
+  const { page, browser } = loadPage({ title: '² Docs' });
+  assert.equal(page.title, '² Docs', 'the seeded mark is still displayed while the reply is held');
+  const writesBeforeReply = page.writes.length;
+
+  browser.releaseNext(null);
+
+  assert.equal(page.title, 'Docs', 'a null authoritative position removes the seeded mark');
+  assert.deepEqual(
+    page.writes.slice(writesBeforeReply),
+    ['Docs'],
+    'the mark comes off in one write, with no stacked or leftover mark',
+  );
+});
+
+test('a re-injected marked title becomes unmarked when the new copy gets a null position reply', () => {
+  const { page, browser, reinject } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  reinject();
+  assert.equal(page.title, '¹ Docs', 'the takeover keeps the displayed mark while its reply is held');
+  const writesBeforeReply = page.writes.length;
+
+  browser.releaseNext(null);
+
+  assert.equal(page.title, 'Docs', 'a null authoritative position removes the seeded mark');
+  assert.deepEqual(
+    page.writes.slice(writesBeforeReply),
+    ['Docs'],
+    'the mark comes off in one write, with no stacked or leftover mark',
+  );
+});
+
 test('a loaded page with an unmarked title pads at once and stays unmarked until its position reply', () => {
   const { page, browser } = loadPage({ title: 'Docs' });
 
