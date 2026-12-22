@@ -94,6 +94,58 @@ test('the new copy alone handles later title changes and pushes, with no duplica
   assert.equal(page.writes.length, writesBeforePush + 1, 'the stopped copy writes nothing more');
 });
 
+test('a back/forward-cache restore keeps the live known mark through immediate padding, then takes a moved tab position from the refresh reply', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+  settle();
+  assert.equal(page.title, '¹ Docs', 'the live copy has its known mark');
+  const writesBeforeRestore = page.writes.length;
+
+  page.restoreFromCache();
+
+  assert.equal(page.title, '¹ Docs', 'the known mark stays in the same task before the refresh reply');
+  assert.deepEqual(
+    page.writes.slice(writesBeforeRestore),
+    [...PADDING_MARKED_DOCS, '¹ Docs'],
+    'the live tab pads immediately from its marked title',
+  );
+  assert.equal(browser.pendingReplies.length, 1, 'the restore asks for a refreshed position');
+
+  browser.releaseNext(3);
+
+  assert.equal(page.title, '³ Docs', "the reply moves the mark to the tab's new position");
+});
+
+test('a back/forward-cache restore refresh answer is ignored when a newer position was pushed first', () => {
+  const { page, browser } = loadPage({ title: 'Docs' });
+  browser.releaseNext(1);
+
+  page.restoreFromCache();
+  browser.pushPosition(5);
+  assert.equal(page.title, '⁵ Docs');
+  browser.pendingReplies[0].reply(2);
+
+  assert.equal(page.title, '⁵ Docs', 'the refresh answer from before the push is ignored');
+  assert.equal(page.writes.filter((title) => title === '² Docs').length, 0);
+});
+
+test('first injection into a loaded tab with a session-restored marked title keeps its mark through padding, then takes the authoritative position', () => {
+  const { page, browser } = loadPage({ title: '² Docs' });
+
+  assert.equal(page.title, '² Docs', 'the restored mark survives immediate padding while the reply is held');
+  assert.deepEqual(
+    page.writes,
+    [...PADDING_MARKED_DOCS, '² Docs'],
+    'padding starts from the restored marked title and ends on it in the same task',
+  );
+  assert.equal(browser.pendingReplies.length, 1, 'the script asks for the authoritative position');
+
+  browser.releaseNext(4);
+
+  assert.equal(page.title, '⁴ Docs', 'the authoritative reply replaces the displayed mark');
+  assert.deepEqual(page.writes.slice(-1), ['⁴ Docs']);
+});
+
 test('a loaded page with an unmarked title pads at once and stays unmarked until its position reply', () => {
   const { page, browser } = loadPage({ title: 'Docs' });
 

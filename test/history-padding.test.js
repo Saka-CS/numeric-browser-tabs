@@ -219,13 +219,6 @@ test('a same-document navigation during a full load leaves the tab held until th
   assert.deepEqual(page.writes, [...padded('App'), '¹ App']);
 });
 
-test('a page restored from the back/forward cache, or re-injected into, is padded at once without first losing its mark', () => {
-  const { page, controller } = setUp('¹ Docs');
-  page.marker.setPosition(1);
-  controller.restored();
-  assert.deepEqual(page.writes, [...padded('¹ Docs'), '¹ Docs']);
-});
-
 test('a stopped controller pads nothing more', () => {
   const { page, controller, timers } = setUp('Feed');
   controller.restored();

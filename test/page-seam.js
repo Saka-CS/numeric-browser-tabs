@@ -146,6 +146,11 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
       loadState = 'complete';
       window.dispatch('load', { type: 'load' });
     },
+    // A page coming back from the back/forward cache: pageshow fires at the
+    // window with persisted set.
+    restoreFromCache() {
+      window.dispatch('pageshow', { type: 'pageshow', persisted: true });
+    },
     dispatchDocument(type, event) {
       document.dispatch(type, event);
     },
