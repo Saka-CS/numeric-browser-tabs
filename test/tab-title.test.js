@@ -456,6 +456,79 @@ test('repeated plain replaceState calls pad at most once per 2 s window', () => 
   assert.equal(bursts, 2);
 });
 
+// The pre-padding invariant: while a tab is not padded, no marked title is
+// written. A plain replaceState keeps the displayed mark, but a new position
+// or a page rewrite before the padding takes it off at once.
+
+test('a new shortcut position during a plain replaceState window unmarks at once and marks only after padding', () => {
+  const tab = fakeTitle('Feed');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.timers.advance(200);
+  assert.equal(tab.title, '¹ Feed', 'the mark stays while nothing needs writing');
+
+  tab.module.setPosition(3);
+  assert.equal(tab.title, 'Feed', 'the new position takes the mark off at once');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed'], 'no marked title is written before padding');
+
+  tab.timers.advance(299);
+  assert.equal(tab.title, 'Feed');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed']);
+
+  tab.timers.advance(1);
+  assert.equal(tab.title, '³ Feed', 'the latest position is marked once padding is done');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed', ...paddingFor('Feed'), '³ Feed']);
+});
+
+test('a page that strips the mark during a plain replaceState window is not re-marked before padding', () => {
+  const tab = fakeTitle('Feed');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.title = 'Feed';
+  tab.module.titleChanged();
+  assert.equal(tab.title, 'Feed', "the page's own unmarked title is left alone");
+  assert.deepEqual(tab.writes.slice(writes), [], 'no marked title is written before padding');
+
+  tab.timers.advance(500);
+  assert.equal(tab.title, '¹ Feed');
+  assert.deepEqual(tab.writes.slice(writes), [...paddingFor('Feed'), '¹ Feed']);
+});
+
+test('a page that appends to the marked title during a plain replaceState window is unmarked before padding', () => {
+  const tab = fakeTitle('Feed');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.title = '¹ Feed •';
+  tab.module.titleChanged();
+  assert.equal(tab.title, 'Feed •', 'the mark comes off before padding');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed •']);
+
+  tab.timers.advance(500);
+  assert.equal(tab.title, '¹ Feed •');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed •', ...paddingFor('Feed •'), '¹ Feed •']);
+});
+
+test('a null position during a plain replaceState window writes the own title and leaves the tab unmarked after padding', () => {
+  const tab = fakeTitle('Feed');
+  tab.module.setPosition(1);
+  const writes = tab.writes.length;
+
+  tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
+  tab.module.setPosition(null);
+  assert.equal(tab.title, 'Feed', 'the seeded mark comes off at once');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed']);
+
+  tab.timers.advance(500);
+  assert.equal(tab.title, 'Feed', 'the tab stays unmarked after padding');
+  assert.deepEqual(tab.writes.slice(writes), ['Feed', ...paddingFor('Feed')]);
+});
+
 test('a state-only update (updateCurrentEntry) is not a navigation and is never padded', () => {
   const tab = fakeTitle('Map');
   tab.module.setPosition(1);

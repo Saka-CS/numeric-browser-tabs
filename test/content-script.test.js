@@ -526,6 +526,79 @@ test('a new-URL navigation while a same-URL one is settling unmarks the tab', ()
   assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), '¹ Map']);
 });
 
+// The pre-padding invariant at the page seam: a plain replaceState keeps the
+// displayed mark, but a new position or a page rewrite before the padding
+// never produces a marked write.
+
+test('a new shortcut position after a plain replaceState is unmarked at once and marked only after padding', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  const writes = markLoadedTab(page, browser);
+  assert.equal(page.title, '¹ Feed');
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(200);
+  assert.equal(page.title, '¹ Feed', 'the plain replaceState keeps the mark while nothing needs writing');
+
+  browser.pushPosition(3);
+  assert.equal(page.title, 'Feed', 'the new position takes the mark off at once');
+  assert.deepEqual(page.writes.slice(writes), ['Feed'], 'no marked title is written before padding');
+
+  timers.advance(299);
+  assert.equal(page.title, 'Feed');
+  assert.deepEqual(page.writes.slice(writes), ['Feed']);
+  flushTitleChanges();
+
+  timers.advance(1);
+  assert.equal(page.title, '³ Feed', 'the latest position is marked once padding is done');
+  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed'), '³ Feed']);
+});
+
+test('a page that strips the mark after a plain replaceState is not re-marked before padding', () => {
+  const { page, browser, timers, settle } = loadPage({ title: 'Feed' });
+  const writes = markLoadedTab(page, browser);
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  page.setTitle('Feed');
+  settle();
+  assert.equal(page.title, 'Feed', "the page's own unmarked title is left alone");
+  assert.deepEqual(page.writes.slice(writes), [], 'no marked title is written before padding');
+
+  timers.advance(500);
+  assert.equal(page.title, '¹ Feed');
+  assert.deepEqual(page.writes.slice(writes), [...paddingFor('Feed'), '¹ Feed']);
+});
+
+test('a page that appends to its marked title after a plain replaceState is unmarked before padding', () => {
+  const { page, browser, timers, settle } = loadPage({ title: 'Feed' });
+  const writes = markLoadedTab(page, browser);
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  page.setTitle('¹ Feed •');
+  settle();
+  assert.equal(page.title, 'Feed •', 'the mark comes off before padding');
+  assert.deepEqual(page.writes.slice(writes), ['Feed •']);
+
+  timers.advance(500);
+  assert.equal(page.title, '¹ Feed •');
+  assert.deepEqual(page.writes.slice(writes), ['Feed •', ...paddingFor('Feed •'), '¹ Feed •']);
+});
+
+test('a null position after a plain replaceState leaves the tab unmarked after padding', () => {
+  const { page, browser, timers, flushTitleChanges } = loadPage({ title: 'Feed' });
+  const writes = markLoadedTab(page, browser);
+
+  page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
+  timers.advance(200);
+  browser.pushPosition(null);
+  assert.equal(page.title, 'Feed', 'the mark comes off at once');
+  assert.deepEqual(page.writes.slice(writes), ['Feed']);
+
+  flushTitleChanges();
+  timers.advance(300);
+  assert.equal(page.title, 'Feed', 'the tab stays unmarked after padding');
+  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed')]);
+});
+
 test('a same-document navigation during a full load leaves the tab held until the load pads it', () => {
   const { page, browser, timers, flushTitleChanges } = loadPage({ title: '', readyState: 'loading' });
   browser.releaseNext(1);
