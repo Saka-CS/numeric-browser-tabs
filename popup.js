@@ -15,6 +15,7 @@ const fields = document.getElementById('fields');
 const list = document.getElementById('list');
 const listFields = document.getElementById('list-fields');
 const addTab = document.getElementById('add-tab');
+const addLastTab = document.getElementById('add-last-tab');
 const everyTabHint = document.getElementById('every-tab-hint');
 const everyTabBox = document.getElementById('mark-every-tab');
 const keepLast = document.getElementById('keep-last');
@@ -89,10 +90,13 @@ function showPresetExamples() {
 }
 
 // The nine texts or the custom list: texts are those of the one in use, or null
-// for none yet. A list may have no text for the example tab.
-function showCustomExamples(texts) {
-  const second = countsStraightThrough() ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION;
-  showExamples(customRow, texts && [texts[0], texts[second - 1]]);
+// for none yet. A list may have no text for the example tab, and its last-tab
+// text, if added, is the one for a last tab.
+function showCustomExamples(texts, lastTab) {
+  showExamples(customRow, texts && [
+    texts[0],
+    countsStraightThrough() ? texts[EXAMPLE_TAB_NUMBER - 1] : lastTab ?? texts[LAST_TAB_POSITION - 1],
+  ]);
 }
 
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
@@ -100,75 +104,110 @@ const customRow = styles.lastElementChild;
 showPresetExamples();
 showCustomExamples(null);
 
-// A labelled text field.
-function textField(name) {
+// A labelled text field, and what the preview calls it.
+function textField(name, previewName) {
   const input = document.createElement('input');
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-describedby', 'limit');
+  input.dataset.previewName = previewName;
   const label = document.createElement('label');
   label.append(name, input);
   return { input, label };
 }
 
-// The custom style's two sets of texts, each with its fields in order, the
-// field to preview (the one last used), its texts as saved, and the setting that
-// saves given texts. They never touch each other's setting.
+// The custom style's two sets of texts, each with its numbered fields in order,
+// the field to preview (the one last used), and its setting: the name, and the
+// value as saved and as typed. They never touch each other's setting.
+const typedTexts = (inputs) => inputs.map((input) => cleanCustomText(input.value));
 const nineTexts = {
   inputs: Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
     const position = i + 1;
-    const { input, label } = textField(position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position));
+    const { input, label } = textField(
+      position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), String(position));
     fields.append(label);
     return input;
   }),
-  previewed: 0,
-  previewLabel: (number) => `Preview of ${number}`,
+  previewed: null,
+  key: 'customTexts',
   saved: () => customStyleTexts(settings),
-  setting: (customTexts) => ({ customTexts }),
+  typed: () => typedTexts(nineTexts.inputs),
 };
 const listTexts = {
   inputs: [],
-  previewed: 0,
-  previewLabel: (number) => `Preview of tab ${number}`,
-  saved: () => customList(settings).texts,
-  setting: (texts) => ({ customList: { texts } }),
+  lastTab: null, // the last tab's field, while added
+  previewed: null,
+  key: 'customList',
+  saved: () => customList(settings),
+  typed() {
+    const list = { texts: typedTexts(listTexts.inputs) };
+    return listTexts.lastTab ? { ...list, lastTab: cleanCustomText(listTexts.lastTab.value) } : list;
+  },
 };
 
-const typedTexts = (set) => set.inputs.map((input) => cleanCustomText(input.value));
+const typedChange = (set) => ({ [set.key]: set.typed() });
 const setInUse = () => (marksEveryTab(settings) ? listTexts : nineTexts);
-const setOfField = (field) => [nineTexts, listTexts].find(({ inputs }) => inputs.includes(field));
+const setOfField = (field) => [nineTexts, listTexts].find(
+  ({ inputs, lastTab }) => inputs.includes(field) || field === lastTab);
 
-// Adds the list's field for the next tab number. Every field but the first has
-// a remove button, which the style sheet shows on the last one only.
-function addListField() {
-  const number = listTexts.inputs.length + 1;
-  const { input, label } = textField(`Tab ${number}`);
+// One field of the list, with a remove button if it is given a name for one.
+function listItem({ input, label }, removeName) {
   const item = document.createElement('div');
   item.append(label);
-  if (number > 1) {
+  if (removeName) {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
-    remove.setAttribute('aria-label', `Remove tab ${number}`);
+    remove.setAttribute('aria-label', removeName);
     item.append(remove);
   }
-  listFields.append(item);
-  listTexts.inputs.push(input);
+  return item;
 }
 
-function removeLastListField() {
-  listTexts.inputs.pop();
-  listFields.lastElementChild.remove();
+// Adds the list's field for the next tab number, before the last tab's. Every
+// field but the first has a remove button, which the style sheet shows on the
+// highest-numbered one only.
+function addNumberedField() {
+  const number = listTexts.inputs.length + 1;
+  const field = textField(`Tab ${number}`, `tab ${number}`);
+  const item = listItem(field, number > 1 && `Remove tab ${number}`);
+  listFields.insertBefore(item, listTexts.lastTab?.closest('.last-tab') ?? null);
+  listTexts.inputs.push(field.input);
+}
+
+function removeNumberedField() {
+  forget(listTexts.inputs.pop());
+}
+
+function addLastTabField() {
+  const field = textField('Last tab', 'last tab');
+  const item = listItem(field, 'Remove last tab text');
+  item.className = 'last-tab';
+  listFields.append(item);
+  listTexts.lastTab = field.input;
+  addLastTab.hidden = true;
+}
+
+function removeLastTabField() {
+  forget(listTexts.lastTab);
+  listTexts.lastTab = null;
+  addLastTab.hidden = false;
+}
+
+// Takes a list field out of the popup, and out of the preview.
+function forget(input) {
+  input.closest('#list-fields > *').remove();
+  if (listTexts.previewed === input) listTexts.previewed = null;
 }
 
 // Shows how a tab will look with the text in the field last used.
 function showPreview() {
   const set = setInUse();
-  const texts = typedTexts(set);
-  document.getElementById('preview-label').textContent = set.previewLabel(set.previewed + 1);
-  document.getElementById('preview').textContent = exampleTitle(texts[set.previewed]);
-  showCustomExamples(texts);
+  const field = set.previewed ?? set.inputs[0];
+  document.getElementById('preview-label').textContent = `Preview of ${field.dataset.previewName}`;
+  document.getElementById('preview').textContent = exampleTitle(cleanCustomText(field.value));
+  showCustomExamples(typedTexts(set.inputs), listTexts === set ? listTexts.typed().lastTab : undefined);
 }
 
 async function readSettings() {
@@ -192,11 +231,16 @@ function showSettings() {
   showPresetExamples();
   if (!isCustom && settings?.customTexts === undefined) return;
   nineTexts.saved().forEach((text, i) => { nineTexts.inputs[i].value = text; });
-  const texts = listTexts.saved();
-  while (listTexts.inputs.length < texts.length) addListField();
-  while (listTexts.inputs.length > texts.length) removeLastListField();
+  const { texts, lastTab } = listTexts.saved();
+  while (listTexts.inputs.length < texts.length) addNumberedField();
+  while (listTexts.inputs.length > texts.length) removeNumberedField();
   texts.forEach((text, i) => { listTexts.inputs[i].value = text; });
-  listTexts.previewed = Math.min(listTexts.previewed, texts.length - 1);
+  if (lastTab === undefined) {
+    if (listTexts.lastTab) removeLastTabField();
+  } else {
+    if (!listTexts.lastTab) addLastTabField();
+    listTexts.lastTab.value = lastTab;
+  }
   showPreview();
 }
 
@@ -243,7 +287,7 @@ keepLastBox.addEventListener('change', () => choose({ keepLastTabMark: keepLastB
 custom.addEventListener('focusin', ({ target }) => {
   const set = setOfField(target);
   if (!set) return;
-  set.previewed = set.inputs.indexOf(target);
+  set.previewed = target;
   showPreview();
 });
 
@@ -257,7 +301,7 @@ let port = null;
 let reported = null;
 
 function report(set) {
-  reported = { set, change: set.setting(typedTexts(set)) };
+  reported = { set, change: typedChange(set) };
   sendReport();
 }
 
@@ -273,9 +317,7 @@ function sendReport() {
 }
 
 function hasUnappliedTexts(set) {
-  const saved = set.saved();
-  const typed = typedTexts(set);
-  return typed.length !== saved.length || typed.some((text, i) => text !== saved[i]);
+  return JSON.stringify(set.typed()) !== JSON.stringify(set.saved());
 }
 
 custom.addEventListener('input', (event) => {
@@ -291,7 +333,7 @@ custom.addEventListener('compositionend', ({ target }) => report(setOfField(targ
 function applyTexts({ target }) {
   const set = setOfField(target);
   if (!set) return; // a button
-  if (hasUnappliedTexts(set)) write(set.setting(typedTexts(set)));
+  if (hasUnappliedTexts(set)) write(typedChange(set));
   const clean = cleanCustomText(target.value);
   if (target.value !== clean) target.value = clean;
 }
@@ -302,22 +344,35 @@ custom.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) applyTexts(event);
 });
 
-// Saves the list after a field was added or removed, and moves to the last one.
-// It is reported too, or closing the popup would save an earlier report over it.
-function listLengthChanged() {
+// Saves the list after a field was added or removed, and moves the focus. It is
+// reported too, or closing the popup would save an earlier report over it.
+function listFieldsChanged(focusOn) {
   report(listTexts);
-  write(listTexts.setting(typedTexts(listTexts)));
-  listTexts.inputs.at(-1).focus();
+  write(typedChange(listTexts));
+  showPreview();
+  focusOn.focus();
 }
 
 addTab.addEventListener('click', () => {
-  addListField();
-  listLengthChanged();
+  addNumberedField();
+  listFieldsChanged(listTexts.inputs.at(-1));
+});
+// The last tab's field starts with the text the nine have for it.
+addLastTab.addEventListener('click', () => {
+  addLastTabField();
+  listTexts.lastTab.value = customStyleTexts(settings).at(-1);
+  listFieldsChanged(listTexts.lastTab);
 });
 listFields.addEventListener('click', ({ target }) => {
-  if (!target.closest('button')) return;
-  removeLastListField();
-  listLengthChanged();
+  const item = target.closest('button')?.parentElement;
+  if (!item) return;
+  if (item.className === 'last-tab') {
+    removeLastTabField();
+    listFieldsChanged(addLastTab);
+  } else {
+    removeNumberedField();
+    listFieldsChanged(listTexts.inputs.at(-1));
+  }
 });
 
 readSettings().catch(() => {}).then(showSettings);

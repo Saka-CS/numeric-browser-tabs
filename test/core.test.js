@@ -375,3 +375,13 @@ test('a saved custom list can have any length, and its texts are cleaned when re
   assert.deepEqual(core.customList({ customList: { texts } }), { texts: ['one', '', 'abcdefghij', 'a b'] });
   assert.equal(core.customList({ customList: { texts: Array(200).fill('x') } }).texts.length, 200);
 });
+
+test('a saved last-tab text is cleaned when read, and a blank one stays apart from one not added', () => {
+  for (const [lastTab, expected] of [
+    [' end\u2063 ', 'end'], ['abcdefghijk', 'abcdefghij'], ['', ''], [' \n ', ''],
+  ]) {
+    assert.deepEqual(
+      core.customList({ customList: { texts: ['a'], lastTab } }), { texts: ['a'], lastTab: expected });
+  }
+  assert.deepEqual(core.customList({ customList: { texts: ['a'] } }), { texts: ['a'] });
+});

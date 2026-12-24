@@ -49,9 +49,15 @@ are not marked or counted. Circled uses plain numbers from 51.
 With **Custom**, marking every tab replaces the nine texts with a list you build.
 It starts with one text, for tab 1, filled with the first of the nine. **Add tab**
 adds the next tab number, as many as you like, and the **×** beside the highest
-one removes it. Tabs you don't add, or leave blank, get no mark. The texts follow
-the same rules as the nine, and the two are kept separately: turning the option
-off brings your nine texts back.
+one removes it. Tabs you don't add, or leave blank, get no mark.
+
+**Add last tab** adds a text for the window's last tab, however many tabs are
+open, filled with the ninth of the nine. It wins over that tab's numbered text:
+with 3 tabs open, tab 3 shows it. Leave it blank for no mark on the last tab, or
+remove it with its own **×** to give that tab its numbered text again.
+
+The list's texts follow the same rules as the nine, and the two are kept
+separately: turning the option off brings your nine texts back.
 
 ## Privacy
 

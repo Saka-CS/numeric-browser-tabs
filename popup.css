@@ -264,8 +264,9 @@ legend {
   min-width: 0;
 }
 
-/* Only the highest-numbered field can be removed. */
-#list-fields > :not(:last-child) button {
+/* Of the numbered fields, only the highest can be removed. The last tab's field,
+   which comes after them, always can. */
+#list-fields > :has(+ :not(.last-tab)) button {
   display: none;
 }
 
@@ -296,6 +297,11 @@ legend {
   margin-top: 8px;
   color: var(--muted);
   font-size: 12px;
+  line-height: 14px;
+}
+
+.add button {
+  flex: none;
 }
 
 #custom label {

@@ -138,12 +138,13 @@
   // { markStyle: id, markEveryTab: boolean, customTexts: the custom style's nine
   // texts, customList: its custom list }. Missing or invalid settings give the
   // default. While every tab is marked, a style's textFor gives its text for
-  // any tab number; otherwise its texts are those for the shortcut positions.
+  // any tab number, and the custom style's lastTabText, if any, is the one for the
+  // last tab; otherwise its texts are those for the shortcut positions.
   function markStyleInUse(settings) {
     if (settings?.markStyle === CUSTOM_MARK_STYLE.id) {
       if (marksEveryTab(settings)) {
-        const { texts } = customList(settings);
-        return { ...CUSTOM_MARK_STYLE, textFor: (number) => texts[number - 1] };
+        const { texts, lastTab } = customList(settings);
+        return { ...CUSTOM_MARK_STYLE, textFor: (number) => texts[number - 1], lastTabText: lastTab };
       }
       const texts = savedCustomTexts(settings);
       if (texts) return { ...CUSTOM_MARK_STYLE, texts };
@@ -165,11 +166,17 @@
   }
 
   // The custom list, in the shape it is saved in: { texts: one for each tab
-  // number from 1 }. A missing or invalid one gives the list it starts as: a
-  // text for tab 1 only, the first of the nine.
+  // number from 1, lastTab: the last tab's text }. Without a lastTab, that text
+  // was not added; a blank one was, and leaves the last tab without a mark. A
+  // missing or invalid list gives the one it starts as: a text for tab 1 only,
+  // the first of the nine.
   function customList(settings) {
-    const texts = settings?.customList?.texts;
-    if (isListOfTexts(texts) && texts.length > 0) return { texts: texts.map(cleanCustomText) };
+    const { texts, lastTab } = settings?.customList ?? {};
+    const validLastTab = lastTab === undefined || typeof lastTab === 'string';
+    if (isListOfTexts(texts) && texts.length > 0 && validLastTab) {
+      const list = { texts: texts.map(cleanCustomText) };
+      return lastTab === undefined ? list : { ...list, lastTab: cleanCustomText(lastTab) };
+    }
     return { texts: customStyleTexts(settings).slice(0, 1) };
   }
 
@@ -193,18 +200,23 @@
   // What to tell each tab of a window, as a Map by tab id: its shortcut
   // position and the mark to show for it, each null for none. While every tab
   // is marked the mark is for its tab number instead, except on a last tab that
-  // keeps its shortcut position's mark.
+  // keeps its shortcut position's mark or has a text of its own.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
     const style = markStyleInUse(settings);
     const everyTab = marksEveryTab(settings);
     const keepLast = keepsLastTabMark(settings);
     const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
+    const lastNumber = Math.max(...numbers.values());
+    const everyTabText = (number, position) => {
+      if (number === null) return null;
+      if (number === lastNumber && style.lastTabText !== undefined) return style.lastTabText;
+      // Tabs 1-8 have equal tab numbers and positions, so only the last changes.
+      return style.textFor(keepLast && position !== null ? position : number);
+    };
     const placements = new Map();
     for (const [tabId, position] of shortcutPositionsByTabId(tabs, collapsedGroupIds)) {
-      // Tabs 1-8 have equal tab numbers and positions, so only the last changes.
-      const number = keepLast && position !== null ? position : numbers.get(tabId);
       const mark = everyTab
-        ? markOfText(number && style.textFor(number))
+        ? markOfText(everyTabText(numbers.get(tabId), position))
         : markFor(style.texts, position);
       placements.set(tabId, { position, mark });
     }
