@@ -53,11 +53,11 @@
   // Superscripts are not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3;
   // ⁴-⁹ are U+2074-U+2079.
   const PRESET_MARK_STYLES = [
+    { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
     { id: 'superscript', name: 'Superscript', texts: ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'] },
     { id: 'plain', name: 'Plain', texts: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
     { id: 'dotted', name: 'Dotted', texts: ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'] },
     { id: 'bracketed', name: 'Bracketed', texts: ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]'] },
-    { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
   ];
 
   // The signature: an invisible separator on each side of a mark's text, by

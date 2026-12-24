@@ -9,7 +9,7 @@ The digit (1–9) whose Ctrl+digit shortcut selects a given tab: tabs 1–8 by t
 _Avoid_: Index, rank, tab number
 
 **Mark**:
-The text the current **Mark style** gives a tab's shortcut position, followed by one normal space, prepended to its title (`¹ GitHub`). A tab carries at most one mark; a tab without a shortcut position, or whose position has a blank text in the **Custom style**, carries none.
+The text the current **Mark style** gives a tab's shortcut position, followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab without a shortcut position, or whose position has a blank text in the **Custom style**, carries none.
 _Avoid_: Badge, prefix, label, number, marker
 
 **Mark style**:
@@ -23,7 +23,7 @@ The mark style whose nine texts the user writes. The texts need not contain the 
 The invisible characters every mark carries so it can be recognised as a mark whatever its style, and never confused with a page's own text that looks the same. A plain superscript digit and space without a signature, as written by earlier versions, still counts as a mark.
 
 **Last-tab mark**:
-The mark for shortcut position 9 (`⁹` in the default style), carried by the window's last visible tab when that tab is the 9th or later. If the strip ends in a collapsed group, that is the tab just before the group.
+The mark for shortcut position 9 (`⑨` in the default style), carried by the window's last visible tab when that tab is the 9th or later. If the strip ends in a collapsed group, that is the tab just before the group.
 
 **Own title**:
 The title the page itself sets, without any mark. When a page rewrites its title, the rewrite becomes the new own title and is marked again.

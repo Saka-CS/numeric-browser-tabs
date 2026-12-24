@@ -134,8 +134,8 @@ const windowTabs = [
 
 test('a tab that asks is answered with its shortcut position and mark together', async () => {
   const browser = loadBackground(windowTabs);
-  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
-  assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: '\u2063⁹\u2063 ' });
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
+  assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: '\u2063⑨\u2063 ' });
   assert.deepEqual(await browser.ask(windowTabs[8]), { position: null, mark: null });
 });
 
@@ -143,11 +143,11 @@ test('moving a tab sends every tab of the window its shortcut position and mark 
   const browser = loadBackground(windowTabs);
   browser.fire('tabs.onMoved', 100, { windowId: 1 });
   await browser.settle();
-  const expected = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸'].map((text, i) => (
+  const expected = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'].map((text, i) => (
     { tabId: 100 + i, type: 'shortcutPosition', position: i + 1, mark: `\u2063${text}\u2063 ` }));
   expected.push(
     { tabId: 108, type: 'shortcutPosition', position: null, mark: null },
-    { tabId: 109, type: 'shortcutPosition', position: 9, mark: '\u2063⁹\u2063 ' },
+    { tabId: 109, type: 'shortcutPosition', position: 9, mark: '\u2063⑨\u2063 ' },
   );
   assert.deepEqual(browser.sent, expected);
 });
@@ -159,7 +159,7 @@ test('a tab that finishes loading is alone sent its shortcut position and mark',
   await new Promise(setImmediate); // the listener does not return its promise
   assert.deepEqual(
     browser.sent,
-    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063¹\u2063 ' }],
+    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063①\u2063 ' }],
   );
 });
 
@@ -236,29 +236,29 @@ test('a popup that closes with nothing typed changes nothing', async () => {
   assert.deepEqual(browser.sent, []);
 });
 
-test('a custom style whose saved texts are invalid gives superscript marks', async () => {
+test('a custom style whose saved texts are invalid gives circled marks', async () => {
   for (const customTexts of [undefined, null, ['one'], [...CUSTOM_TEXTS.slice(1), 9]]) {
     const browser = loadBackground(windowTabs, { settings: { markStyle: 'custom', customTexts } });
-    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
   }
 });
 
-test('an invalid saved style gives superscript marks', async () => {
+test('an invalid saved style gives circled marks', async () => {
   for (const markStyle of ['fancy', 7, null]) {
     const browser = loadBackground(windowTabs, { settings: { markStyle } });
-    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
   }
 });
 
-test('saved settings that cannot be read give superscript marks', async () => {
+test('saved settings that cannot be read give circled marks', async () => {
   const browser = loadBackground(windowTabs, { settings: { markStyle: 'plain' } });
   browser.breakStorage();
-  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
   browser.fire('tabs.onMoved', 200, { windowId: 2 });
   await browser.settle();
   assert.deepEqual(
     browser.sent,
-    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063¹\u2063 ' }],
+    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063①\u2063 ' }],
   );
 });
 

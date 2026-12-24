@@ -9,11 +9,11 @@ const assert = require('node:assert/strict');
 const ZWSP = '\u200b';
 
 // The mark each shortcut position gets in the default style, as the background
-// sends it: the superscript inside the signature, then one space. Spelled out
+// sends it: the circled digit inside the signature, then one space. Spelled out
 // here rather than taken from the core.
-const SUPERSCRIPTS = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+const CIRCLED_DIGITS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
 const signed = (text) => `\u2063${text}\u2063 `;
-const defaultMark = (position) => (position === null ? null : signed(SUPERSCRIPTS[position - 1]));
+const defaultMark = (position) => (position === null ? null : signed(CIRCLED_DIGITS[position - 1]));
 const marked = (position, own) => defaultMark(position) + own;
 
 // The 12-write history padding burst for an own title: alternating it with

@@ -1,8 +1,8 @@
 # Numeric Browser Tabs
 
 A local Brave/Chromium extension that puts a mark before each tab's title for
-the Ctrl+digit shortcut that selects it. By default the mark is the digit
-(`¹ GitHub`, `² Docs`, and `⁹` on the last tab of a window with 9 or more tabs);
+the Ctrl+digit shortcut that selects it. By default the mark is the circled digit
+(`① GitHub`, `② Docs`, and `⑨` on the last tab of a window with 9 or more tabs);
 it can also be any text you choose. Each mark also carries invisible characters by
 which the extension recognises it. See `CONTEXT.md` for the vocabulary.
 
@@ -14,11 +14,11 @@ Click the extension's toolbar icon to open its popup, and pick a mark style:
 
 | Style | First tab | Last tab (9) |
 |---|---|---|
-| Superscript (default) | `¹ GitHub` | `⁹ GitHub` |
+| Circled (default) | `① GitHub` | `⑨ GitHub` |
+| Superscript | `¹ GitHub` | `⁹ GitHub` |
 | Plain | `1 GitHub` | `9 GitHub` |
 | Dotted | `1. GitHub` | `9. GitHub` |
 | Bracketed | `[1] GitHub` | `[9] GitHub` |
-| Circled | `① GitHub` | `⑨ GitHub` |
 | Custom | your own text | your own text |
 
 Open tabs change at once, and the choice is remembered on this device. A

@@ -44,8 +44,8 @@ for (const [count, expected] of [
 // invisible separator on each side of the mark's text (ADR-0002).
 const S = '\u2063';
 
-test('the default style gives each shortcut position its superscript, signed and followed by one space', () => {
-  const texts = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+test('the default style gives each shortcut position its circled digit, signed and followed by one space', () => {
+  const texts = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
   assert.deepEqual(
     texts.map((_, i) => core.markFor(core.markStyleInUse({}).texts, i + 1)),
     texts.map((text) => `\u2063${text}\u2063 `),
@@ -54,22 +54,22 @@ test('the default style gives each shortcut position its superscript, signed and
 
 // The five presets, spelled out from the spec, by the id saved for each.
 const PRESETS = {
+  circled: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'],
   superscript: ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'],
   plain: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
   dotted: ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'],
   bracketed: ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]'],
-  circled: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'],
 };
 
 test('the presets are offered in order, each with a name and its nine texts', () => {
   assert.deepEqual(
     core.PRESET_MARK_STYLES.map(({ id, name, texts }) => [id, name, texts]),
     [
+      ['circled', 'Circled', PRESETS.circled],
       ['superscript', 'Superscript', PRESETS.superscript],
       ['plain', 'Plain', PRESETS.plain],
       ['dotted', 'Dotted', PRESETS.dotted],
       ['bracketed', 'Bracketed', PRESETS.bracketed],
-      ['circled', 'Circled', PRESETS.circled],
     ],
   );
 });
@@ -82,11 +82,11 @@ test('the saved settings name the mark style in use', () => {
   }
 });
 
-test('missing or invalid saved settings give the superscript style', () => {
+test('missing or invalid saved settings give the circled style', () => {
   const broken = [undefined, null, {}, { markStyle: null }, { markStyle: 3 }, { markStyle: 'fancy' },
     { markStyle: 'toString' }, { markStyle: ['plain'] }];
   for (const settings of broken) {
-    assert.equal(core.markStyleInUse(settings).id, 'superscript', JSON.stringify(settings));
+    assert.equal(core.markStyleInUse(settings).id, 'circled', JSON.stringify(settings));
   }
 });
 
@@ -309,10 +309,10 @@ test('saved custom texts are cleaned again when read', () => {
 const INVALID_TEXTS = [undefined, null, 'one', {}, [], OWN_TEXTS.slice(1), [...OWN_TEXTS, 'ten'],
   [...OWN_TEXTS.slice(1), null], [...OWN_TEXTS.slice(1), 9]];
 
-test('a custom style whose saved texts are missing or invalid gives the superscript style', () => {
+test('a custom style whose saved texts are missing or invalid gives the circled style', () => {
   for (const customTexts of INVALID_TEXTS) {
     const style = core.markStyleInUse({ markStyle: 'custom', customTexts });
-    assert.equal(style.id, 'superscript', JSON.stringify(customTexts));
+    assert.equal(style.id, 'circled', JSON.stringify(customTexts));
   }
 });
 
@@ -328,7 +328,7 @@ test('a blank text gives its position no mark, and the others keep theirs', () =
 
 test('the custom style starts from the preset in use until it has been saved', () => {
   assert.deepEqual(core.customStyleTexts({ markStyle: 'bracketed' }), PRESETS.bracketed);
-  assert.deepEqual(core.customStyleTexts({}), PRESETS.superscript);
+  assert.deepEqual(core.customStyleTexts({}), PRESETS.circled);
   for (const customTexts of INVALID_TEXTS) {
     assert.deepEqual(core.customStyleTexts({ markStyle: 'plain', customTexts }), PRESETS.plain);
   }

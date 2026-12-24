@@ -322,7 +322,7 @@ test('an orphaned copy ignores pushed shortcut positions and other message types
   browser.becomeOrphan();
   browser.pushPosition(3);
   browser.pushMessage({ type: 'somethingElse' });
-  browser.pushMessage({ type: 'shortcutPosition', position: 4, mark: signed('⁴') });
+  browser.pushMessage({ type: 'shortcutPosition', position: 4, mark: signed('④') });
 
   assert.equal(page.title, marked(1, 'Docs'), 'the orphan keeps the title it had');
   assert.equal(page.writes.length, writes, 'no pushed message writes a title');
@@ -667,8 +667,8 @@ test('a tab showing an unsigned mark from an earlier version keeps it until the 
   assert.deepEqual(page.writes, [...markedPaddingFor('Docs'), '¹ Docs']);
 
   browser.releaseNext(1);
-  assert.equal(page.title, '\u2063¹\u2063 Docs');
-  assert.deepEqual(page.writes.slice(-1), ['\u2063¹\u2063 Docs'], 'the signed mark replaces it in one write');
+  assert.equal(page.title, '\u2063①\u2063 Docs');
+  assert.deepEqual(page.writes.slice(-1), ['\u2063①\u2063 Docs'], 'the signed mark replaces it in one write');
 });
 
 test('a tab showing a mark in another style keeps that exact mark through padding and page rewrites until the reply', () => {
