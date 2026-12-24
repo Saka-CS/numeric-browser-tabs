@@ -34,8 +34,8 @@ are removed. A blank field leaves that position's tab without a mark. Your
 custom style is kept while you use another one.
 
 **Mark every tab**, below the styles and off by default, marks tabs past the 8th
-too. Each window counts straight through, so a window with 12 tabs shows
-`① … ⑧ ⑨ ⑩ ⑪ ⑫`, and the last tab shows its own number instead of `⑨`.
+too. A mark then shows the tab number, counted from 1 in each window, so a window
+with 12 tabs shows `① … ⑧ ⑨ ⑩ ⑪ ⑫`, with `⑫` on the last tab instead of `⑨`.
 
 **Keep the Ctrl+9 mark on the last tab**, shown below it while every tab is
 marked in any style but Custom and also off by default, puts `⑨` back on the last
@@ -98,8 +98,9 @@ script and core against a fake page and browser. The popup is checked by hand.
 
 - `core.js`: pure decisions (shortcut positions, tab numbers, which mark each
   tab gets, the preset mark styles, the custom list, cleaning custom texts,
-  marking, own titles, history padding) and the unified `createTabTitle` module, which owns all title
-  state, timers, padding, hold and contest tracking and is the only title writer.
+  marking, own titles, history padding) and the unified `createTabTitle`
+  module, which owns all title state, timers, padding, hold and contest tracking
+  and is the only title writer.
   Loads as a classic content script, via `importScripts` in the service worker,
   and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" with
@@ -115,8 +116,8 @@ script and core against a fake page and browser. The popup is checked by hand.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
   About tabs. It only saves the chosen mark style, the custom texts, the custom
   list and the options for marking every tab; `background.js` sees the change and
-  re-marks every tab. Text still being typed is reported to `background.js`, which saves
-  it if the popup closes first.
+  re-marks every tab. Text still being typed is reported to `background.js`,
+  which saves it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.

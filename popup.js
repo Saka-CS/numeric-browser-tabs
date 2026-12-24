@@ -245,7 +245,7 @@ function showSettings() {
   everyTabBox.checked = everyTab;
   everyTabHint.textContent = isCustom
     ? 'Uses a list of your own texts, one for each tab you add.'
-    : 'Numbers every tab, including tabs without a shortcut.';
+    : 'Marks tabs without a shortcut too, by their tab number.';
   keepLast.hidden = !everyTab || isCustom;
   keepLastBox.checked = showsLastTabMark(settings);
   showAllExamples();
