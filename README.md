@@ -4,8 +4,7 @@ A local Brave/Chromium extension that puts a mark before each tab's title for
 the Ctrl+digit shortcut that selects it. By default the mark is the digit
 (`¹ GitHub`, `² Docs`, and `⁹` on the last tab of a window with 9 or more tabs);
 it can also be any text you choose. Each mark also carries invisible characters by
-which the extension recognises it. See `CONTEXT.md` for the vocabulary and
-`docs/adr/` for decisions.
+which the extension recognises it. See `CONTEXT.md` for the vocabulary.
 
 Plain JavaScript, Manifest V3, no build step, no dependencies.
 
