@@ -2,7 +2,8 @@
 
 A local Brave/Chromium extension that prepends each tab's title with the
 superscript digit of its Ctrl+digit shortcut (`¹ GitHub`, `² Docs`, and `⁹` on
-the last tab of a window with 9 or more tabs). See `CONTEXT.md` for the
+the last tab of a window with 9 or more tabs). Each mark also carries invisible
+characters by which the extension recognises it. See `CONTEXT.md` for the
 vocabulary and `docs/adr/` for decisions.
 
 Plain JavaScript, Manifest V3, no build step, no dependencies.
@@ -36,7 +37,7 @@ node --test
 The tests cover `core.js`, including the unified `createTabTitle` module that
 owns all title state, timers, history padding, the pre-padding hold and contest
 tracking and is the only writer of the page title, and `background.js`'s
-bookmark handling against a fake browser. `content.js` is thin event and timer
+bookmark handling and messages to tabs against a fake browser. `content.js` is thin event and timer
 wiring only; its page seam is tested automatically by running the real content
 script and core against a fake page and browser.
 
@@ -47,8 +48,8 @@ script and core against a fake page and browser.
   timers, padding, hold and contest tracking and is the only title writer.
   Loads as a classic content script, via `importScripts` in the service
   worker, and via `require` in Node.
-- `background.js`: service worker; answers "what is my shortcut position?" and
-  pushes new positions when tabs open, close, move or change windows; injects
+- `background.js`: service worker; answers "what is my shortcut position?" with
+  the position and the mark to show, and pushes both when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
   extension reload and browser start-up; strips the mark from every new
   bookmark (synced and imported ones too, whether or not a tab matches), and
@@ -59,5 +60,5 @@ script and core against a fake page and browser.
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.
 - `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling
-  against a fake browser, and automated page-seam tests for `content.js`
+  and messages to tabs against a fake browser, and automated page-seam tests for `content.js`
   against a fake page and browser.

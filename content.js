@@ -73,7 +73,7 @@
     try {
       chrome.runtime.sendMessage({ type: 'getShortcutPosition' }, (response) => {
         if (chrome.runtime.lastError || !response || stopped) return;
-        answer(response.position ?? null);
+        answer(response.position ?? null, response.mark ?? null);
       });
     } catch {
       stop(); // extension context invalidated (e.g. extension reloaded)
@@ -90,10 +90,10 @@
   });
 
   try {
-    // The background pushes the shortcut position after every tab event.
+    // The background pushes the shortcut position and its mark after every tab event.
     chrome.runtime.onMessage.addListener((message) => {
       if (stopped || orphaned() || message?.type !== 'shortcutPosition') return;
-      tabTitle.setPosition(message.position ?? null);
+      tabTitle.setPosition(message.position ?? null, message.mark ?? null);
     });
   } catch {
     stop();

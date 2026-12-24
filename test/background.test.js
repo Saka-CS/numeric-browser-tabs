@@ -4,11 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { signed, marked } = require('./title-helpers.js');
 
 // Runs background.js against a fake browser holding the given open tabs and a
 // bookmark store. Like the real one, the store fires onCreated/onChanged for
 // every write, the extension's own included. settle() waits for every
-// listener the events started.
+// listener the events started. `sent` records every message sent to a tab.
 function loadBackground(openTabs) {
   const listeners = new Map();
   const running = [];
@@ -20,6 +21,9 @@ function loadBackground(openTabs) {
   const fire = (name, ...args) => {
     for (const fn of listeners.get(name) ?? []) running.push(Promise.resolve(fn(...args)));
   };
+  const sent = [];
+  // Messages come from the worker's own context: copy them into the test's.
+  const plain = (message) => JSON.parse(JSON.stringify(message));
   const bookmarks = new Map();
   let nextId = 1;
   // Every write to a bookmark's name, by the extension or anyone else.
@@ -29,12 +33,14 @@ function loadBackground(openTabs) {
   };
 
   const chrome = {
-    runtime: { onMessage: unusedEvent(), onInstalled: unusedEvent(), onStartup: unusedEvent() },
+    runtime: { onMessage: event('runtime.onMessage'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
     tabs: {
       TAB_ID_NONE: -1,
-      query: async () => openTabs,
-      onCreated: unusedEvent(), onRemoved: unusedEvent(), onMoved: unusedEvent(),
-      onDetached: unusedEvent(), onAttached: unusedEvent(), onUpdated: unusedEvent(),
+      query: async ({ windowId } = {}) =>
+        openTabs.filter((tab) => windowId === undefined || tab.windowId === windowId),
+      sendMessage: async (tabId, message) => { sent.push({ tabId, ...plain(message) }); },
+      onCreated: unusedEvent(), onRemoved: unusedEvent(), onMoved: event('tabs.onMoved'),
+      onDetached: unusedEvent(), onAttached: unusedEvent(), onUpdated: event('tabs.onUpdated'),
     },
     tabGroups: { query: async () => [], onUpdated: unusedEvent() },
     bookmarks: {
@@ -62,12 +68,55 @@ function loadBackground(openTabs) {
     },
     // A later write to its name: the Ctrl+D bubble closing, or the user.
     rename: writeTitle,
+    fire,
+    sent,
+    // A tab's content script asking what to show.
+    ask: (tab) => new Promise((resolve) => {
+      fire('runtime.onMessage', { type: 'getShortcutPosition' }, { tab }, (reply) => resolve(plain(reply)));
+    }),
     titleOf: (id) => bookmarks.get(id).title,
     async settle() {
       while (running.length) await running.shift();
     },
   };
 }
+
+// Ten tabs in window 1 and one in window 2, so every kind of position occurs.
+const windowTabs = [
+  ...Array.from({ length: 10 }, (_, index) => ({ id: 100 + index, index, windowId: 1, groupId: -1 })),
+  { id: 200, index: 0, windowId: 2, groupId: -1 },
+];
+
+test('a tab that asks is answered with its shortcut position and mark together', async () => {
+  const browser = loadBackground(windowTabs);
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+  assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: '\u2063⁹\u2063 ' });
+  assert.deepEqual(await browser.ask(windowTabs[8]), { position: null, mark: null });
+});
+
+test('moving a tab sends every tab of the window its shortcut position and mark together', async () => {
+  const browser = loadBackground(windowTabs);
+  browser.fire('tabs.onMoved', 100, { windowId: 1 });
+  await browser.settle();
+  const expected = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸'].map((text, i) => (
+    { tabId: 100 + i, type: 'shortcutPosition', position: i + 1, mark: `\u2063${text}\u2063 ` }));
+  expected.push(
+    { tabId: 108, type: 'shortcutPosition', position: null, mark: null },
+    { tabId: 109, type: 'shortcutPosition', position: 9, mark: '\u2063⁹\u2063 ' },
+  );
+  assert.deepEqual(browser.sent, expected);
+});
+
+test('a tab that finishes loading is alone sent its shortcut position and mark', async () => {
+  const browser = loadBackground(windowTabs);
+  browser.fire('tabs.onUpdated', 200, { status: 'complete' }, windowTabs[10]);
+  await browser.settle();
+  await new Promise(setImmediate); // the listener does not return its promise
+  assert.deepEqual(
+    browser.sent,
+    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063¹\u2063 ' }],
+  );
+});
 
 const markedTabs = [{ url: 'https://example.com/', title: '² Example Domain' }];
 
@@ -217,4 +266,43 @@ test('a bookmark renamed to a marked tab title under a different URL is left alo
   browser.rename(id, '² Example Domain');
   await browser.settle();
   assert.equal(browser.titleOf(id), '² Example Domain');
+});
+
+// Signed marks (ADR-0002).
+
+test('a new bookmark loses a signed mark in any style, matching tab or not', async () => {
+  for (const text of ['¹', '1', '1.', '[1]', '①', '👩‍💻']) {
+    const browser = loadBackground([]);
+    const id = browser.create(`${signed(text)}Notes`, 'https://notes.example.com/');
+    await browser.settle();
+    assert.equal(browser.titleOf(id), 'Notes', `mark ${text}`);
+  }
+});
+
+test('a new bookmark whose real name looks like a mark is left alone, and keeps it behind a signed mark', async () => {
+  for (const name of ['1. Introduction', '[1] Notes', '① Notes']) {
+    const browser = loadBackground([]);
+    const plain = browser.create(name, 'https://notes.example.com/');
+    const withMark = browser.create(signed('1.') + name, 'https://notes.example.com/');
+    await browser.settle();
+    assert.equal(browser.titleOf(plain), name);
+    assert.equal(browser.titleOf(withMark), name);
+  }
+});
+
+test('a new folder whose name starts with a signed mark is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create(marked(4, 'Reading'), undefined);
+  await browser.settle();
+  assert.equal(browser.titleOf(id), marked(4, 'Reading'));
+});
+
+test("the Ctrl+D bubble writing an open tab's signed title back on close is renamed again", async () => {
+  const title = marked(2, 'Example Domain');
+  const browser = loadBackground([{ url: 'https://example.com/', title }]);
+  const id = browser.create(title, 'https://example.com/');
+  await browser.settle();
+  browser.rename(id, title);
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'Example Domain');
 });

@@ -10,7 +10,7 @@ test('core loads as a classic script and exposes NumericTabsCore on the global',
   const source = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
   const context = vm.createContext({});
   vm.runInContext(source, context);
-  assert.equal(context.NumericTabsCore.markTitle('GitHub', 1), '¹ GitHub');
+  assert.equal(context.NumericTabsCore.ownTitleOf('¹ GitHub'), 'GitHub');
 });
 
 test('core exposes createTabTitle and no longer exports the split title modules', () => {
@@ -40,58 +40,69 @@ for (const [count, expected] of [
   });
 }
 
-test('a tab with a shortcut position shows its mark before its own title', () => {
-  assert.equal(core.markTitle('GitHub', 1), '¹ GitHub');
+// The Signature, spelled out here rather than taken from the core: an
+// invisible separator on each side of the mark's text (ADR-0002).
+const S = '\u2063';
+
+test('the default style gives each shortcut position its superscript, signed and followed by one space', () => {
+  const texts = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+  assert.deepEqual(
+    texts.map((_, i) => core.markFor(core.DEFAULT_MARK_STYLE, i + 1)),
+    texts.map((text) => `\u2063${text}\u2063 `),
+  );
 });
 
-test('the last-tab mark and the non-contiguous superscripts render correctly', () => {
-  assert.equal(core.markTitle('Docs', 3), '³ Docs');
-  assert.equal(core.markTitle('Docs', 4), '⁴ Docs');
-  assert.equal(core.markTitle('Mail', 9), '⁹ Mail');
+test('a tab without a shortcut position has no mark', () => {
+  assert.equal(core.markFor(core.DEFAULT_MARK_STYLE, null), null);
 });
 
-test('a tab without a shortcut position shows its own title unchanged', () => {
+test('a mark is the text its style gives the position, whatever the text', () => {
+  const style = ['one', '2.', '[3]', '④', '👩‍💻', 'a b', '7', '8', 'last'];
+  assert.equal(core.markFor(style, 1), `${S}one${S} `);
+  assert.equal(core.markFor(style, 5), `${S}👩‍💻${S} `);
+  assert.equal(core.markFor(style, 9), `${S}last${S} `);
+});
+
+test('a marked title is the mark before the own title', () => {
+  assert.equal(core.markTitle('GitHub', `${S}¹${S} `), `${S}¹${S} GitHub`);
+  assert.equal(core.markTitle('GitHub', `${S}[1]${S} `), `${S}[1]${S} GitHub`);
+});
+
+test('a title without a mark to show is the own title', () => {
   assert.equal(core.markTitle('GitHub', null), 'GitHub');
+  assert.equal(core.markTitle(`${S}¹${S} GitHub`, null), 'GitHub');
 });
 
-test('the own title of a marked title is the title without its mark', () => {
-  assert.equal(core.ownTitleOf('¹ GitHub'), 'GitHub');
-  assert.equal(core.ownTitleOf('⁹ (4) Slack'), '(4) Slack');
-});
-
-test('an unmarked title is its own title', () => {
-  assert.equal(core.ownTitleOf('GitHub'), 'GitHub');
-});
-
-for (const [title, position] of [
-  ['¹ Docs', 1],
-  ['² Docs', 2],
-  ['³ Docs', 3],
-  ['⁴ Docs', 4],
-  ['⁵ Docs', 5],
-  ['⁶ Docs', 6],
-  ['⁷ Docs', 7],
-  ['⁸ Docs', 8],
-  ['⁹ Docs', 9],
-]) {
-  test(`the shortcut position of "${title}" is ${position}`, () => {
-    assert.equal(core.shortcutPositionOf(title), position);
+for (const text of ['¹', '1', '1.', '[1]', '①', '👩‍💻', 'a b', '¹ ']) {
+  test(`a signed mark "${text}" is recognised by its signature`, () => {
+    assert.equal(core.markOf(`${S}${text}${S} GitHub`), `${S}${text}${S} `);
+    assert.equal(core.ownTitleOf(`${S}${text}${S} GitHub`), 'GitHub');
   });
 }
 
-test('a leading mark with no own title after it still carries its position', () => {
-  assert.equal(core.shortcutPositionOf('¹ '), 1);
-  assert.equal(core.shortcutPositionOf('⁹ '), 9);
-});
+for (const digit of ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹']) {
+  test(`an unsigned "${digit} " written by an earlier version is recognised`, () => {
+    assert.equal(core.markOf(`${digit} (4) Slack`), `${digit} `);
+    assert.equal(core.ownTitleOf(`${digit} (4) Slack`), '(4) Slack');
+  });
+}
 
-test('a title without a leading mark has no shortcut position', () => {
-  assert.equal(core.shortcutPositionOf('Docs'), null);
-  assert.equal(core.shortcutPositionOf(''), null);
-  assert.equal(core.shortcutPositionOf('¹'), null);
-  assert.equal(core.shortcutPositionOf('¹Docs'), null);
-  assert.equal(core.shortcutPositionOf('1 Docs'), null);
-  assert.equal(core.shortcutPositionOf('a¹ Docs'), null);
-  assert.equal(core.shortcutPositionOf('¹⁰ Docs'), null);
+for (const title of [
+  '1. Introduction', '[1] Notes', '① Notes', '1 Notes', 'GitHub', '', '¹', '¹Docs', 'a¹ Docs', '¹⁰ Docs',
+  '⁰ Docs', `${S}1 Docs`, `${S}${S} Docs`, `Docs ${S}1${S} more`,
+]) {
+  test(`${JSON.stringify(title)} carries no mark and is its own title`, () => {
+    assert.equal(core.markOf(title), null);
+    assert.equal(core.ownTitleOf(title), title);
+  });
+}
+
+// document.title and name fields drop a trailing space, so a mark with
+// nothing after it can lose its own.
+test('a title that is only a mark has an empty own title, with or without the space', () => {
+  assert.equal(core.ownTitleOf(`${S}1.${S} `), '');
+  assert.equal(core.ownTitleOf(`${S}1.${S}`), '');
+  assert.equal(core.ownTitleOf('¹ '), '');
 });
 
 test('a title starting with a superscript digit but no following space is not marked', () => {
@@ -103,17 +114,18 @@ test('a superscript digit followed by two spaces loses only the mark', () => {
   assert.equal(core.ownTitleOf('¹  GitHub'), ' GitHub');
 });
 
-test('an empty title is its own title, and marks to just the mark', () => {
-  assert.equal(core.ownTitleOf(''), '');
-  assert.equal(core.markTitle('', 2), '² ');
-  assert.equal(core.ownTitleOf(core.markTitle('', 2)), '');
-  assert.equal(core.markTitle('', null), '');
+test('marking a real title that looks like a mark keeps all of it, and unmarking gives it back', () => {
+  for (const title of ['1. Introduction', '[1] Notes', '① Notes']) {
+    const marked = core.markTitle(title, `${S}1.${S} `);
+    assert.equal(marked, `${S}1.${S} ${title}`);
+    assert.equal(core.ownTitleOf(marked), title);
+  }
 });
 
-test('marking an already-marked title never stacks marks', () => {
-  assert.equal(core.markTitle('¹ GitHub', 1), '¹ GitHub');
-  assert.equal(core.markTitle('¹ GitHub', 3), '³ GitHub');
-  assert.equal(core.markTitle('¹ GitHub', null), 'GitHub');
+test('marking an already-marked title never stacks marks, whatever the old style', () => {
+  for (const old of [`${S}¹${S} `, `${S}[1]${S} `, '¹ ']) {
+    assert.equal(core.markTitle(`${old}GitHub`, `${S}3.${S} `), `${S}3.${S} GitHub`);
+  }
 });
 
 test('a bookmark named after an open tab\'s marked title is renamed to its own title', () => {

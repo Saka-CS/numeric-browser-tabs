@@ -8,6 +8,14 @@ const assert = require('node:assert/strict');
 
 const ZWSP = '\u200b';
 
+// The mark each shortcut position gets in the default style, as the background
+// sends it: the superscript inside the signature, then one space. Spelled out
+// here rather than taken from the core.
+const SUPERSCRIPTS = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+const signed = (text) => `\u2063${text}\u2063 `;
+const defaultMark = (position) => (position === null ? null : signed(SUPERSCRIPTS[position - 1]));
+const marked = (position, own) => defaultMark(position) + own;
+
 // The 12-write history padding burst for an own title: alternating it with
 // the own title plus an invisible zero-width space, starting and ending
 // unmarked.
@@ -25,12 +33,12 @@ function plainReplaceStateQuietPeriod(seam) {
 
   seam.navigate('replace', { urlChanged: false, userActivated: false });
   seam.advance(499);
-  assert.equal(seam.title(), '¹ Feed');
+  assert.equal(seam.title(), marked(1, 'Feed'));
   assert.equal(seam.writes().length, writes);
 
   seam.advance(1);
-  assert.equal(seam.title(), '¹ Feed');
-  assert.deepEqual(seam.writes().slice(writes), [...markedPaddingFor('Feed'), '¹ Feed']);
+  assert.equal(seam.title(), marked(1, 'Feed'));
+  assert.deepEqual(seam.writes().slice(writes), [...markedPaddingFor('Feed'), marked(1, 'Feed')]);
 }
 
 function repeatedReplaceStatePadsAtMostOncePerWindow(seam) {
@@ -39,10 +47,10 @@ function repeatedReplaceStatePadsAtMostOncePerWindow(seam) {
   for (let i = 0; i < 40; i++) {
     seam.navigate('replace', { urlChanged: false, userActivated: false });
     seam.advance(100);
-    assert.equal(seam.title(), '¹ Map');
+    assert.equal(seam.title(), marked(1, 'Map'));
   }
 
-  const bursts = seam.writes().slice(writes).filter((title) => title === '¹ Map').length;
+  const bursts = seam.writes().slice(writes).filter((title) => title === marked(1, 'Map')).length;
   assert.equal(bursts, 2);
 }
 
@@ -51,35 +59,35 @@ function repeatedPlainReplaceStateFreshWindow(seam) {
 
   for (let i = 0; i < 19; i++) {
     seam.navigate('replace', { urlChanged: false, userActivated: false });
-    assert.equal(seam.title(), '¹ Map', 'the mark stays while nothing needs writing');
+    assert.equal(seam.title(), marked(1, 'Map'), 'the mark stays while nothing needs writing');
     seam.advance(100);
-    assert.equal(seam.title(), '¹ Map');
+    assert.equal(seam.title(), marked(1, 'Map'));
   }
   assert.equal(seam.time(), 1900);
   assert.deepEqual(seam.writes().slice(writes), [], 'no writes before padding is due');
 
   seam.navigate('replace', { urlChanged: false, userActivated: false });
   seam.advance(100); // t=2000, the first 2 s window ends
-  assert.equal(seam.title(), '¹ Map');
+  assert.equal(seam.title(), marked(1, 'Map'));
   assert.deepEqual(
     seam.writes().slice(writes),
-    [...markedPaddingFor('Map'), '¹ Map'],
+    [...markedPaddingFor('Map'), marked(1, 'Map')],
     'one padding burst ends the window',
   );
 
   seam.navigate('replace', { urlChanged: false, userActivated: false });
   seam.advance(499);
-  assert.equal(seam.title(), '¹ Map');
+  assert.equal(seam.title(), marked(1, 'Map'));
   assert.deepEqual(
     seam.writes().slice(writes),
-    [...markedPaddingFor('Map'), '¹ Map'],
+    [...markedPaddingFor('Map'), marked(1, 'Map')],
     'no burst before the fresh window has been quiet for 500 ms',
   );
   seam.advance(1);
-  assert.equal(seam.title(), '¹ Map');
+  assert.equal(seam.title(), marked(1, 'Map'));
   assert.deepEqual(
     seam.writes().slice(writes),
-    [...markedPaddingFor('Map'), '¹ Map', ...markedPaddingFor('Map'), '¹ Map'],
+    [...markedPaddingFor('Map'), marked(1, 'Map'), ...markedPaddingFor('Map'), marked(1, 'Map')],
     'the next padding burst starts a fresh window',
   );
 }
@@ -99,10 +107,10 @@ function pageRetitlesWhileSettling(seam) {
   assert.equal(seam.title(), 'Post - Comments', 'the quiet period restarted for the new title');
 
   seam.advance(1);
-  assert.equal(seam.title(), '¹ Post - Comments');
+  assert.equal(seam.title(), marked(1, 'Post - Comments'));
   assert.deepEqual(
     seam.writes().slice(writes),
-    ['Feed', ...paddingFor('Post - Comments'), '¹ Post - Comments'],
+    ['Feed', ...paddingFor('Post - Comments'), marked(1, 'Post - Comments')],
   );
 }
 
@@ -122,8 +130,8 @@ function titleNeverSettlesPadsAtMaximum(seam) {
   assert.deepEqual(seam.writes().slice(writes), ['0'], 'only the unmark write happened before padding');
 
   seam.advance(1);
-  assert.equal(seam.title(), '¹ 19');
-  assert.deepEqual(seam.writes().slice(writes), ['0', ...paddingFor('19'), '¹ 19']);
+  assert.equal(seam.title(), marked(1, '19'));
+  assert.deepEqual(seam.writes().slice(writes), ['0', ...paddingFor('19'), marked(1, '19')]);
 }
 
 function lateTitleCommittingNavigation(seam) {
@@ -157,8 +165,8 @@ function lateTitleCommittingNavigation(seam) {
   assert.deepEqual(seam.writes().slice(writes), ['Home'], 'the new own title is not marked before padding');
 
   seam.advance(1); // t=2550
-  assert.equal(seam.title(), '¹ New');
-  assert.deepEqual(seam.writes().slice(writes), ['Home', ...paddingFor('New'), '¹ New']);
+  assert.equal(seam.title(), marked(1, 'New'));
+  assert.deepEqual(seam.writes().slice(writes), ['Home', ...paddingFor('New'), marked(1, 'New')]);
 }
 
 function lateUserGestureNavigation(seam) {
@@ -183,8 +191,8 @@ function lateUserGestureNavigation(seam) {
   seam.advance(199); // t=2299
   assert.equal(seam.title(), 'Home');
   seam.advance(1); // t=2300
-  assert.equal(seam.title(), '¹ Home');
-  assert.deepEqual(seam.writes().slice(writes), ['Home', ...paddingFor('Home'), '¹ Home']);
+  assert.equal(seam.title(), marked(1, 'Home'));
+  assert.deepEqual(seam.writes().slice(writes), ['Home', ...paddingFor('Home'), marked(1, 'Home')]);
 }
 
 function lateNavigationFreshMaximum(seam) {
@@ -210,8 +218,25 @@ function lateNavigationFreshMaximum(seam) {
   assert.deepEqual(seam.writes().slice(writes), ['0']);
 
   seam.advance(1); // t=3800
-  assert.equal(seam.title(), '¹ 6');
-  assert.deepEqual(seam.writes().slice(writes), ['0', ...paddingFor('6'), '¹ 6']);
+  assert.equal(seam.title(), marked(1, '6'));
+  assert.deepEqual(seam.writes().slice(writes), ['0', ...paddingFor('6'), marked(1, '6')]);
+}
+
+function newMarkDuringPlainReplaceState(seam) {
+  const writes = seam.writes().length;
+
+  seam.navigate('replace', { urlChanged: false, userActivated: false });
+  seam.advance(200);
+  seam.setPosition(1, signed('1.'));
+  assert.equal(seam.title(), 'Feed', 'the new mark takes the old one off at once');
+  assert.deepEqual(seam.writes().slice(writes), ['Feed'], 'no marked title is written before padding');
+
+  seam.advance(300);
+  assert.equal(seam.title(), `${signed('1.')}Feed`);
+  assert.deepEqual(
+    seam.writes().slice(writes),
+    ['Feed', ...paddingFor('Feed'), `${signed('1.')}Feed`],
+  );
 }
 
 function newPositionDuringPlainReplaceState(seam) {
@@ -219,7 +244,7 @@ function newPositionDuringPlainReplaceState(seam) {
 
   seam.navigate('replace', { urlChanged: false, userActivated: false });
   seam.advance(200);
-  assert.equal(seam.title(), '¹ Feed', 'the mark stays while nothing needs writing');
+  assert.equal(seam.title(), marked(1, 'Feed'), 'the mark stays while nothing needs writing');
 
   seam.setPosition(3);
   assert.equal(seam.title(), 'Feed', 'the new position takes the mark off at once');
@@ -230,8 +255,8 @@ function newPositionDuringPlainReplaceState(seam) {
   assert.deepEqual(seam.writes().slice(writes), ['Feed']);
 
   seam.advance(1);
-  assert.equal(seam.title(), '³ Feed', 'the latest position is marked once padding is done');
-  assert.deepEqual(seam.writes().slice(writes), ['Feed', ...paddingFor('Feed'), '³ Feed']);
+  assert.equal(seam.title(), marked(3, 'Feed'), 'the latest position is marked once padding is done');
+  assert.deepEqual(seam.writes().slice(writes), ['Feed', ...paddingFor('Feed'), marked(3, 'Feed')]);
 }
 
 function pageStripsMarkDuringPlainReplaceState(seam) {
@@ -243,21 +268,21 @@ function pageStripsMarkDuringPlainReplaceState(seam) {
   assert.deepEqual(seam.writes().slice(writes), [], 'no marked title is written before padding');
 
   seam.advance(500);
-  assert.equal(seam.title(), '¹ Feed');
-  assert.deepEqual(seam.writes().slice(writes), [...paddingFor('Feed'), '¹ Feed']);
+  assert.equal(seam.title(), marked(1, 'Feed'));
+  assert.deepEqual(seam.writes().slice(writes), [...paddingFor('Feed'), marked(1, 'Feed')]);
 }
 
 function pageAppendsToMarkedTitleDuringPlainReplaceState(seam) {
   const writes = seam.writes().length;
 
   seam.navigate('replace', { urlChanged: false, userActivated: false });
-  seam.rewriteTitle('¹ Feed •');
+  seam.rewriteTitle(marked(1, 'Feed •'));
   assert.equal(seam.title(), 'Feed •', 'the mark comes off before padding');
   assert.deepEqual(seam.writes().slice(writes), ['Feed •']);
 
   seam.advance(500);
-  assert.equal(seam.title(), '¹ Feed •');
-  assert.deepEqual(seam.writes().slice(writes), ['Feed •', ...paddingFor('Feed •'), '¹ Feed •']);
+  assert.equal(seam.title(), marked(1, 'Feed •'));
+  assert.deepEqual(seam.writes().slice(writes), ['Feed •', ...paddingFor('Feed •'), marked(1, 'Feed •')]);
 }
 
 function nullPositionDuringPlainReplaceState(seam) {
@@ -276,6 +301,9 @@ function nullPositionDuringPlainReplaceState(seam) {
 
 module.exports = {
   ZWSP,
+  signed,
+  defaultMark,
+  marked,
   paddingFor,
   markedPaddingFor,
   plainReplaceStateQuietPeriod,
@@ -286,6 +314,7 @@ module.exports = {
   lateTitleCommittingNavigation,
   lateUserGestureNavigation,
   lateNavigationFreshMaximum,
+  newMarkDuringPlainReplaceState,
   newPositionDuringPlainReplaceState,
   pageStripsMarkDuringPlainReplaceState,
   pageAppendsToMarkedTitleDuringPlainReplaceState,

@@ -1,6 +1,7 @@
 'use strict';
 // Shared fakes for the core's tests. Not a test file itself.
 const { createTabTitle, ownTitleOf } = require('../core.js');
+const { defaultMark } = require('./title-helpers.js');
 
 // A clock the test moves by hand, in milliseconds.
 function fakeClock() {
@@ -43,7 +44,8 @@ function fakeTimers(clock) {
 
 // A fake page title driven by one title module, with a fake clock and fake
 // timers. `tab.module` is the module; `tab.title` is what the page shows;
-// `tab.writes` records every write the module makes.
+// `tab.writes` records every write the module makes. `tab.setPosition` tells the
+// module a shortcut position and its mark, the default style's unless given.
 function fakeTitle(initialTitle, { clock = fakeClock(), timers = fakeTimers(clock) } = {}) {
   const tab = {
     title: initialTitle,
@@ -60,6 +62,8 @@ function fakeTitle(initialTitle, { clock = fakeClock(), timers = fakeTimers(cloc
     now: clock.now,
   });
   tab.module = tab.createTitle();
+  tab.setPosition = (position, mark = defaultMark(position)) =>
+    tab.module.setPosition(position, mark);
   tab.fight = () => {
     if (tab.fighting) tab.title = ownTitleOf(tab.title);
     tab.module.titleChanged();

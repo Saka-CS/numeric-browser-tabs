@@ -5,6 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadPage } = require('./page-seam.js');
 const {
+  signed,
+  marked,
   paddingFor,
   markedPaddingFor,
   plainReplaceStateQuietPeriod,
@@ -15,6 +17,7 @@ const {
   lateTitleCommittingNavigation,
   lateUserGestureNavigation,
   lateNavigationFreshMaximum,
+  newMarkDuringPlainReplaceState,
   newPositionDuringPlainReplaceState,
   pageStripsMarkDuringPlainReplaceState,
   pageAppendsToMarkedTitleDuringPlainReplaceState,
@@ -37,8 +40,8 @@ function pageSeam({ page, browser, timers, clock, settle }) {
     title: () => page.title,
     writes: () => page.writes,
     time: () => clock.now(),
-    setPosition(position) {
-      browser.pushPosition(position);
+    setPosition(position, mark) {
+      browser.pushPosition(position, mark);
       settle();
     },
     navigate(navigationType, { urlChanged = true, userActivated = false } = {}) {
@@ -65,15 +68,15 @@ function loadedPage(title) {
 test('a re-injected copy taking over a marked tab keeps the mark through immediate padding before its reply', () => {
   const { page, browser, reinject } = loadPage({ title: 'Docs' });
   browser.releaseNext(1);
-  assert.equal(page.title, '¹ Docs', 'the first copy marked the loaded tab');
+  assert.equal(page.title, marked(1, 'Docs'), 'the first copy marked the loaded tab');
   const writesBeforeReinjection = page.writes.length;
 
   reinject();
 
-  assert.equal(page.title, '¹ Docs', 'the mark survives the padding burst while the reply is held');
+  assert.equal(page.title, marked(1, 'Docs'), 'the mark survives the padding burst while the reply is held');
   assert.deepEqual(
     page.writes.slice(writesBeforeReinjection),
-    [...markedPaddingFor('Docs'), '¹ Docs'],
+    [...markedPaddingFor('Docs'), marked(1, 'Docs')],
     'one immediate padding burst from the marked title, ending on the mark in the same task',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the new copy asks for its own position');
@@ -82,14 +85,14 @@ test('a re-injected copy taking over a marked tab keeps the mark through immedia
 test('a differing position reply from a takeover replaces the displayed mark without stacking marks', () => {
   const { page, browser, reinject } = loadPage({ title: 'Docs' });
   browser.releaseNext(1);
-  assert.equal(page.title, '¹ Docs');
+  assert.equal(page.title, marked(1, 'Docs'));
 
   reinject();
   browser.pendingReplies[0].reply(3);
 
-  assert.equal(page.title, '³ Docs');
-  assert.equal(page.writes.filter((title) => title === '³ Docs').length, 1);
-  assert.ok(page.writes.every((title) => !/^[¹²³⁴⁵⁶⁷⁸⁹] [¹²³⁴⁵⁶⁷⁸⁹]/.test(title)));
+  assert.equal(page.title, marked(3, 'Docs'));
+  assert.equal(page.writes.filter((title) => title === marked(3, 'Docs')).length, 1);
+  assert.ok(page.writes.every((title) => title.split('\u2063').length <= 3));
 });
 
 test('a pushed position still beats a stale held answer after takeover', () => {
@@ -98,11 +101,11 @@ test('a pushed position still beats a stale held answer after takeover', () => {
   reinject();
 
   browser.pushPosition(5);
-  assert.equal(page.title, '⁵ Docs');
+  assert.equal(page.title, marked(5, 'Docs'));
   browser.pendingReplies[0].reply(2);
 
-  assert.equal(page.title, '⁵ Docs', 'the answer from before the push is ignored');
-  assert.equal(page.writes.filter((title) => title === '² Docs').length, 0);
+  assert.equal(page.title, marked(5, 'Docs'), 'the answer from before the push is ignored');
+  assert.equal(page.writes.filter((title) => title === marked(2, 'Docs')).length, 0);
 });
 
 test('the new copy alone handles later title changes and pushes, with no duplicate writes or fighting', () => {
@@ -113,13 +116,13 @@ test('the new copy alone handles later title changes and pushes, with no duplica
 
   page.setTitle('Docs - edited');
   flushTitleChanges();
-  assert.equal(page.title, '¹ Docs - edited');
-  assert.deepEqual(page.writes.slice(writesAfterTakeover), ['¹ Docs - edited']);
+  assert.equal(page.title, marked(1, 'Docs - edited'));
+  assert.deepEqual(page.writes.slice(writesAfterTakeover), [marked(1, 'Docs - edited')]);
 
   const writesBeforePush = page.writes.length;
   browser.pushPosition(4);
-  assert.equal(page.title, '⁴ Docs - edited');
-  assert.deepEqual(page.writes.slice(writesBeforePush), ['⁴ Docs - edited']);
+  assert.equal(page.title, marked(4, 'Docs - edited'));
+  assert.deepEqual(page.writes.slice(writesBeforePush), [marked(4, 'Docs - edited')]);
 
   flushTitleChanges();
   assert.equal(page.writes.length, writesBeforePush + 1, 'the stopped copy writes nothing more');
@@ -129,22 +132,22 @@ test('a back/forward-cache restore keeps the live known mark through immediate p
   const { page, browser, settle } = loadPage({ title: 'Docs' });
   browser.releaseNext(1);
   settle();
-  assert.equal(page.title, '¹ Docs', 'the live copy has its known mark');
+  assert.equal(page.title, marked(1, 'Docs'), 'the live copy has its known mark');
   const writesBeforeRestore = page.writes.length;
 
   page.restoreFromCache();
 
-  assert.equal(page.title, '¹ Docs', 'the known mark stays in the same task before the refresh reply');
+  assert.equal(page.title, marked(1, 'Docs'), 'the known mark stays in the same task before the refresh reply');
   assert.deepEqual(
     page.writes.slice(writesBeforeRestore),
-    [...markedPaddingFor('Docs'), '¹ Docs'],
+    [...markedPaddingFor('Docs'), marked(1, 'Docs')],
     'the live tab pads immediately from its marked title',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the restore asks for a refreshed position');
 
   browser.releaseNext(3);
 
-  assert.equal(page.title, '³ Docs', "the reply moves the mark to the tab's new position");
+  assert.equal(page.title, marked(3, 'Docs'), "the reply moves the mark to the tab's new position");
 });
 
 test('a back/forward-cache restore refresh answer is ignored when a newer position was pushed first', () => {
@@ -153,33 +156,33 @@ test('a back/forward-cache restore refresh answer is ignored when a newer positi
 
   page.restoreFromCache();
   browser.pushPosition(5);
-  assert.equal(page.title, '⁵ Docs');
+  assert.equal(page.title, marked(5, 'Docs'));
   browser.pendingReplies[0].reply(2);
 
-  assert.equal(page.title, '⁵ Docs', 'the refresh answer from before the push is ignored');
-  assert.equal(page.writes.filter((title) => title === '² Docs').length, 0);
+  assert.equal(page.title, marked(5, 'Docs'), 'the refresh answer from before the push is ignored');
+  assert.equal(page.writes.filter((title) => title === marked(2, 'Docs')).length, 0);
 });
 
 test('first injection into a loaded tab with a session-restored marked title keeps its mark through padding, then takes the authoritative position', () => {
-  const { page, browser } = loadPage({ title: '² Docs' });
+  const { page, browser } = loadPage({ title: marked(2, 'Docs') });
 
-  assert.equal(page.title, '² Docs', 'the restored mark survives immediate padding while the reply is held');
+  assert.equal(page.title, marked(2, 'Docs'), 'the restored mark survives immediate padding while the reply is held');
   assert.deepEqual(
     page.writes,
-    [...markedPaddingFor('Docs'), '² Docs'],
+    [...markedPaddingFor('Docs'), marked(2, 'Docs')],
     'padding starts from the restored marked title and ends on it in the same task',
   );
   assert.equal(browser.pendingReplies.length, 1, 'the script asks for the authoritative position');
 
   browser.releaseNext(4);
 
-  assert.equal(page.title, '⁴ Docs', 'the authoritative reply replaces the displayed mark');
-  assert.deepEqual(page.writes.slice(-1), ['⁴ Docs']);
+  assert.equal(page.title, marked(4, 'Docs'), 'the authoritative reply replaces the displayed mark');
+  assert.deepEqual(page.writes.slice(-1), [marked(4, 'Docs')]);
 });
 
 test('a session-restored marked title becomes unmarked when its authoritative position reply is null', () => {
-  const { page, browser } = loadPage({ title: '² Docs' });
-  assert.equal(page.title, '² Docs', 'the seeded mark is still displayed while the reply is held');
+  const { page, browser } = loadPage({ title: marked(2, 'Docs') });
+  assert.equal(page.title, marked(2, 'Docs'), 'the seeded mark is still displayed while the reply is held');
   const writesBeforeReply = page.writes.length;
 
   browser.releaseNext(null);
@@ -196,7 +199,7 @@ test('a re-injected marked title becomes unmarked when the new copy gets a null 
   const { page, browser, reinject } = loadPage({ title: 'Docs' });
   browser.releaseNext(1);
   reinject();
-  assert.equal(page.title, '¹ Docs', 'the takeover keeps the displayed mark while its reply is held');
+  assert.equal(page.title, marked(1, 'Docs'), 'the takeover keeps the displayed mark while its reply is held');
   const writesBeforeReply = page.writes.length;
 
   browser.releaseNext(null);
@@ -218,10 +221,10 @@ test('a loaded page with an unmarked title pads at once and stays unmarked until
 
   browser.releaseNext(1);
 
-  assert.equal(page.title, '¹ Docs');
+  assert.equal(page.title, marked(1, 'Docs'));
   assert.deepEqual(
     page.writes,
-    [...paddingFor('Docs'), '¹ Docs'],
+    [...paddingFor('Docs'), marked(1, 'Docs')],
     'the padding ends on the own title, then the mark follows',
   );
 });
@@ -240,8 +243,8 @@ test('a full load with its position known before load is held unmarked through l
 
   page.load();
 
-  assert.equal(page.title, '¹ Docs - Home');
-  assert.deepEqual(page.writes, [...paddingFor('Docs - Home'), '¹ Docs - Home']);
+  assert.equal(page.title, marked(1, 'Docs - Home'));
+  assert.deepEqual(page.writes, [...paddingFor('Docs - Home'), marked(1, 'Docs - Home')]);
 });
 
 test('a full load whose load event beats the first position reply is padded on load and marked only after the reply', () => {
@@ -254,8 +257,8 @@ test('a full load whose load event beats the first position reply is padded on l
 
   browser.releaseNext(1);
 
-  assert.equal(page.title, '¹ Docs');
-  assert.deepEqual(page.writes, [...paddingFor('Docs'), '¹ Docs']);
+  assert.equal(page.title, marked(1, 'Docs'));
+  assert.deepEqual(page.writes, [...paddingFor('Docs'), marked(1, 'Docs')]);
 });
 
 test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
@@ -273,8 +276,8 @@ test('title mutations are queued until flushed, and flushing lets the observer r
   assert.equal(page.pendingTitleChanges, 1, 'its notice waits for the test to flush it');
 
   flushTitleChanges();
-  assert.equal(page.title, '¹ Docs - edited');
-  assert.deepEqual(page.writes.slice(writesBeforeRewrite), ['¹ Docs - edited']);
+  assert.equal(page.title, marked(1, 'Docs - edited'));
+  assert.deepEqual(page.writes.slice(writesBeforeRewrite), [marked(1, 'Docs - edited')]);
 
   const writesAfterRemark = page.writes.length;
   flushTitleChanges();
@@ -287,7 +290,7 @@ test('settling flushes queued title notices until the page rewrite is marked', (
   settle();
   page.setTitle('Docs - edited');
   settle();
-  assert.equal(page.title, '¹ Docs - edited');
+  assert.equal(page.title, marked(1, 'Docs - edited'));
 });
 
 test('an orphaned copy stops on the next observed title mutation and writes nothing', () => {
@@ -319,9 +322,9 @@ test('an orphaned copy ignores pushed shortcut positions and other message types
   browser.becomeOrphan();
   browser.pushPosition(3);
   browser.pushMessage({ type: 'somethingElse' });
-  browser.pushMessage({ type: 'shortcutPosition', position: 4 });
+  browser.pushMessage({ type: 'shortcutPosition', position: 4, mark: signed('⁴') });
 
-  assert.equal(page.title, '¹ Docs', 'the orphan keeps the title it had');
+  assert.equal(page.title, marked(1, 'Docs'), 'the orphan keeps the title it had');
   assert.equal(page.writes.length, writes, 'no pushed message writes a title');
 });
 
@@ -377,35 +380,35 @@ test('a shortcut-position send that throws stops the copy, clearing its timers a
 });
 
 test('a new copy takes over from an orphan and marks the loaded tab through the request and reply', () => {
-  const { page, browser, reinject, reloadExtension } = loadPage({ title: '¹ Docs' });
+  const { page, browser, reinject, reloadExtension } = loadPage({ title: marked(1, 'Docs') });
   browser.pendingReplies[0].reply(1);
-  assert.equal(page.title, '¹ Docs');
+  assert.equal(page.title, marked(1, 'Docs'));
 
   browser.becomeOrphan();
   browser.pushPosition(5);
-  assert.equal(page.title, '¹ Docs', 'the orphan ignores a pushed position');
+  assert.equal(page.title, marked(1, 'Docs'), 'the orphan ignores a pushed position');
 
   const fresh = reloadExtension();
   reinject();
 
   assert.equal(fresh.pendingReplies.length, 1, 'the new copy asks the fresh context for its position');
   assert.equal(fresh.pendingReplies[0].message.type, 'getShortcutPosition');
-  assert.equal(page.title, '¹ Docs', 'the new copy keeps the displayed mark through padding');
+  assert.equal(page.title, marked(1, 'Docs'), 'the new copy keeps the displayed mark through padding');
 
   page.setTitle('Docs - edited');
   page.flushTitleChanges();
-  assert.equal(page.title, '¹ Docs - edited', 'the new copy re-marks the page rewrite');
+  assert.equal(page.title, marked(1, 'Docs - edited'), 'the new copy re-marks the page rewrite');
   assert.equal(
-    page.writes.filter((title) => title === '¹ Docs - edited').length,
+    page.writes.filter((title) => title === marked(1, 'Docs - edited')).length,
     1,
     'the stopped orphan does not re-mark the page too',
   );
 
   fresh.pendingReplies[0].reply(5);
-  assert.equal(page.title, '⁵ Docs - edited', 'the reply corrects the mark on the latest own title');
+  assert.equal(page.title, marked(5, 'Docs - edited'), 'the reply corrects the mark on the latest own title');
 
   fresh.pushPosition(6);
-  assert.equal(page.title, '⁶ Docs - edited', 'the new copy follows pushed positions');
+  assert.equal(page.title, marked(6, 'Docs - edited'), 'the new copy follows pushed positions');
 });
 
 test('running the content script again in the same context takes over and stops the previous copy', () => {
@@ -421,12 +424,12 @@ test('running the content script again in the same context takes over and stops 
   assert.equal(page.title, 'Docs', 'the stopped copy ignores its held reply');
 
   browser.pendingReplies[1].reply(1);
-  assert.equal(page.title, '¹ Docs');
+  assert.equal(page.title, marked(1, 'Docs'));
 
   browser.pushPosition(2);
-  assert.equal(page.title, '² Docs');
+  assert.equal(page.title, marked(2, 'Docs'));
   assert.equal(
-    page.writes.filter((title) => title === '² Docs').length,
+    page.writes.filter((title) => title === marked(2, 'Docs')).length,
     1,
     'only the new copy handles pushed positions',
   );
@@ -452,7 +455,7 @@ test('a state-only update (updateCurrentEntry) is not a navigation and is never 
   page.updateCurrentEntry();
   timers.advance(5000);
 
-  assert.equal(page.title, '¹ Map');
+  assert.equal(page.title, marked(1, 'Map'));
   assert.equal(page.writes.length, writes);
 });
 
@@ -477,8 +480,8 @@ test('a same-document navigation to a new URL (a hash link) is unmarked at once 
   assert.equal(page.title, 'Guide');
 
   timers.advance(1);
-  assert.equal(page.title, '¹ Guide');
-  assert.deepEqual(page.writes.slice(writes), ['Guide', ...paddingFor('Guide'), '¹ Guide']);
+  assert.equal(page.title, marked(1, 'Guide'));
+  assert.deepEqual(page.writes.slice(writes), ['Guide', ...paddingFor('Guide'), marked(1, 'Guide')]);
 });
 
 test('a same-URL navigation made with a user gesture is unmarked at once too', () => {
@@ -497,14 +500,14 @@ test('a new-URL navigation while a same-URL one is settling unmarks the tab', ()
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
   timers.advance(200);
-  assert.equal(page.title, '¹ Map');
+  assert.equal(page.title, marked(1, 'Map'));
 
   page.navigate({ navigationType: 'push', url: 'https://example.com/map#pins', userActivated: false });
   assert.equal(page.title, 'Map');
 
   timers.advance(500);
-  assert.equal(page.title, '¹ Map');
-  assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), '¹ Map']);
+  assert.equal(page.title, marked(1, 'Map'));
+  assert.deepEqual(page.writes.slice(writes), ['Map', ...paddingFor('Map'), marked(1, 'Map')]);
 });
 
 
@@ -541,6 +544,11 @@ test('a new shortcut position after a plain replaceState is unmarked at once and
 });
 
 
+test('a new mark for the same position after a plain replaceState is unmarked at once and marked only after padding', () => {
+  newMarkDuringPlainReplaceState(loadedPage('Feed').seam);
+});
+
+
 test('a page that strips the mark after a plain replaceState is not re-marked before padding', () => {
   pageStripsMarkDuringPlainReplaceState(loadedPage('Feed').seam);
 });
@@ -567,8 +575,8 @@ test('a same-document navigation during a full load leaves the tab held until th
   assert.deepEqual(page.writes, []);
 
   page.load();
-  assert.equal(page.title, '¹ App');
-  assert.deepEqual(page.writes, [...paddingFor('App'), '¹ App']);
+  assert.equal(page.title, marked(1, 'App'));
+  assert.deepEqual(page.writes, [...paddingFor('App'), marked(1, 'App')]);
 });
 
 test('a full load whose load event never comes is padded 10 s after DOMContentLoaded', () => {
@@ -580,8 +588,8 @@ test('a full load whose load event never comes is padded 10 s after DOMContentLo
   assert.deepEqual(page.writes, []);
 
   timers.advance(1);
-  assert.equal(page.title, '¹ Slow');
-  assert.deepEqual(page.writes, [...paddingFor('Slow'), '¹ Slow']);
+  assert.equal(page.title, marked(1, 'Slow'));
+  assert.deepEqual(page.writes, [...paddingFor('Slow'), marked(1, 'Slow')]);
   const writes = page.writes.length;
   page.load();
   assert.equal(page.writes.length, writes, 'load after the fallback pads nothing more');
@@ -600,15 +608,15 @@ test('a page with no title at load stays held, then is padded once its title arr
   assert.equal(page.title, 'Late');
 
   timers.advance(1);
-  assert.equal(page.title, '¹ Late');
-  assert.deepEqual(page.writes, [...paddingFor('Late'), '¹ Late']);
+  assert.equal(page.title, marked(1, 'Late'));
+  assert.deepEqual(page.writes, [...paddingFor('Late'), marked(1, 'Late')]);
 });
 
 test('a page that clears its title after padding and sets a new one is marked without padding again', () => {
   const { page, browser, flushTitleChanges } = loadPage({ title: 'A', readyState: 'loading' });
   browser.releaseNext(1);
   page.load();
-  assert.equal(page.title, '¹ A');
+  assert.equal(page.title, marked(1, 'A'));
   flushTitleChanges();
   const writes = page.writes.length;
 
@@ -617,8 +625,8 @@ test('a page that clears its title after padding and sets a new one is marked wi
   page.setTitle('B');
   flushTitleChanges();
 
-  assert.equal(page.title, '¹ B');
-  assert.deepEqual(page.writes.slice(writes), ['¹ B']);
+  assert.equal(page.title, marked(1, 'B'));
+  assert.deepEqual(page.writes.slice(writes), [marked(1, 'B')]);
 });
 
 test('a stopped copy pads nothing more when its old navigation timer falls due', () => {
@@ -627,14 +635,79 @@ test('a stopped copy pads nothing more when its old navigation timer falls due',
 
   page.navigate({ navigationType: 'replace', url: 'https://example.com/', userActivated: false });
   reinject();
-  assert.equal(page.title, '¹ Feed');
+  assert.equal(page.title, marked(1, 'Feed'));
   const writesAfterReinjection = page.writes.length;
   assert.deepEqual(
     page.writes.slice(writesBeforeNavigation),
-    [...markedPaddingFor('Feed'), '¹ Feed'],
+    [...markedPaddingFor('Feed'), marked(1, 'Feed')],
     'only the new copy pads, immediately, keeping the displayed mark',
   );
 
   timers.advance(5000);
   assert.equal(page.writes.length, writesAfterReinjection, 'the stopped copy pads nothing more');
+});
+
+// Marks are recognised by their signature, never by how they look.
+
+test('a real title that looks like a mark keeps all of it when marked, re-marked and unmarked', () => {
+  for (const title of ['1. Introduction', '[1] Notes', '① Notes']) {
+    const { page, browser } = loadPage({ title });
+    browser.releaseNext(1, signed('1.'));
+    browser.pushPosition(2, signed('[2]'));
+    browser.pushPosition(null);
+    assert.deepEqual(
+      page.writes,
+      [...paddingFor(title), `${signed('1.')}${title}`, `${signed('[2]')}${title}`, title],
+    );
+  }
+});
+
+test('a tab showing an unsigned mark from an earlier version keeps it until the reply, then never stacks two', () => {
+  const { page, browser } = loadPage({ title: '¹ Docs' });
+  assert.deepEqual(page.writes, [...markedPaddingFor('Docs'), '¹ Docs']);
+
+  browser.releaseNext(1);
+  assert.equal(page.title, '\u2063¹\u2063 Docs');
+  assert.deepEqual(page.writes.slice(-1), ['\u2063¹\u2063 Docs'], 'the signed mark replaces it in one write');
+});
+
+test('a tab showing a mark in another style keeps that exact mark through padding and page rewrites until the reply', () => {
+  const { page, browser, settle } = loadPage({ title: `${signed('two')}Docs` });
+  assert.deepEqual(page.writes, [...markedPaddingFor('Docs'), `${signed('two')}Docs`]);
+  page.setTitle('Docs - edited');
+  settle();
+  assert.equal(page.title, `${signed('two')}Docs - edited`);
+
+  browser.releaseNext(2);
+  assert.equal(page.title, marked(2, 'Docs - edited'));
+});
+
+test('a new mark during a full load is written only after the padding', () => {
+  const { page, browser } = loadPage({ title: `${signed('[1]')}Docs`, readyState: 'loading' });
+  browser.releaseNext(1);
+  browser.pushPosition(1, signed('1.'));
+  assert.deepEqual(page.writes, ['Docs'], 'only the old mark came off');
+
+  page.load();
+  assert.deepEqual(page.writes, ['Docs', ...paddingFor('Docs'), `${signed('1.')}Docs`]);
+});
+
+test('a new mark gives a contested tab one fresh attempt, and a resend gives none', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs' });
+  const fight = () => {
+    for (let i = 0; i < 20; i++) {
+      page.setTitle('Docs');
+      settle();
+    }
+  };
+  browser.releaseNext(1);
+  fight();
+  assert.equal(page.title, 'Docs');
+
+  browser.pushPosition(1);
+  assert.equal(page.title, 'Docs', 'a resend changes nothing');
+  browser.pushPosition(1, signed('1.'));
+  assert.equal(page.title, `${signed('1.')}Docs`);
+  fight();
+  assert.equal(page.title, 'Docs');
 });

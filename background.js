@@ -1,40 +1,49 @@
-// Background service worker (glue): the authority on shortcut positions.
+// Background service worker (glue): the authority on shortcut positions and the
+// marks shown for them.
 // Every decision lives in core.js; this file only talks to browser APIs.
 //
 // It keeps no memory of what it sent: after every tab event it sends each
-// affected tab its position, and the content script ignores a resend of the
-// position it already has. So a failed send, a sleeping worker or a tab
+// affected tab its position and mark, and the content script ignores a resend
+// of the ones it already has. So a failed send, a sleeping worker or a tab
 // restored from the back/forward cache never leaves a stale mark behind.
 importScripts('core.js');
 
 const {
   shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  bookmarkRenameDecision,
+  bookmarkRenameDecision, DEFAULT_MARK_STYLE, markFor,
 } = self.NumericTabsCore;
 
-// The window's tabs and their shortcut positions (by tab id) from one
-// snapshot. Tabs inside a collapsed group are hidden from Ctrl+digit, so they
-// are not counted.
-async function positionsOfWindow(windowId) {
+// The window's tabs and what to tell each one (by tab id): its shortcut
+// position and the mark to show for it, always together, from one snapshot.
+// Tabs inside a collapsed group are hidden from Ctrl+digit, so they are not
+// counted.
+async function placementsOfWindow(windowId) {
   const [tabs, collapsedGroups] = await Promise.all([
     chrome.tabs.query({ windowId }),
     chrome.tabGroups.query({ windowId, collapsed: true }),
   ]);
-  return { tabs, positions: shortcutPositionsByTabId(tabs, collapsedGroups.map((group) => group.id)) };
+  const positions = shortcutPositionsByTabId(tabs, collapsedGroups.map((group) => group.id));
+  const placements = new Map();
+  for (const [tabId, position] of positions) {
+    placements.set(tabId, { position, mark: markFor(DEFAULT_MARK_STYLE, position) });
+  }
+  return { tabs, placements };
 }
 
-function sendShortcutPosition(tab, positions) {
-  const position = positions.get(tab.id) ?? null;
+const NO_PLACEMENT = { position: null, mark: null };
+
+function sendShortcutPosition(tab, placements) {
+  const placement = placements.get(tab.id) ?? NO_PLACEMENT;
   // Unmarkable tabs (and tabs still loading) have no listener: ignore silently.
-  chrome.tabs.sendMessage(tab.id, { type: 'shortcutPosition', position }).catch(() => {});
+  chrome.tabs.sendMessage(tab.id, { type: 'shortcutPosition', ...placement }).catch(() => {});
 }
 
 // A content script asks on start and on a back/forward-cache restore.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== 'getShortcutPosition' || !sender.tab) return false;
-  positionsOfWindow(sender.tab.windowId).then(
-    ({ positions }) => sendResponse({ position: positions.get(sender.tab.id) ?? null }),
-    () => sendResponse({ position: null }),
+  placementsOfWindow(sender.tab.windowId).then(
+    ({ placements }) => sendResponse(placements.get(sender.tab.id) ?? NO_PLACEMENT),
+    () => sendResponse(NO_PLACEMENT),
   );
   return true; // respond asynchronously
 });
@@ -70,15 +79,15 @@ async function renameBookmarkToOwnTitle(id, { title, url }) {
 chrome.bookmarks.onCreated.addListener(stripMarkFromNewBookmark);
 chrome.bookmarks.onChanged.addListener(renameBookmarkToOwnTitle);
 
-// Send every tab of the window its shortcut position.
+// Send every tab of the window its shortcut position and mark.
 async function refreshShortcutPositions(windowId) {
   let snapshot;
   try {
-    snapshot = await positionsOfWindow(windowId);
+    snapshot = await placementsOfWindow(windowId);
   } catch {
     return; // window already gone
   }
-  for (const tab of snapshot.tabs) sendShortcutPosition(tab, snapshot.positions);
+  for (const tab of snapshot.tabs) sendShortcutPosition(tab, snapshot.placements);
 }
 
 chrome.tabs.onCreated.addListener((tab) => refreshShortcutPositions(tab.windowId));
@@ -94,8 +103,8 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if ('groupId' in change) {
     refreshShortcutPositions(tab.windowId);
   } else if (tabUpdateNeedsPosition(change)) {
-    positionsOfWindow(tab.windowId).then(
-      ({ positions }) => sendShortcutPosition(tab, positions), () => {});
+    placementsOfWindow(tab.windowId).then(
+      ({ placements }) => sendShortcutPosition(tab, placements), () => {});
   }
 });
 // Collapsing or expanding a group hides or reveals its tabs, shifting everyone.

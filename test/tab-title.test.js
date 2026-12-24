@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const { fakeClock, fakeTitle } = require('./fakes.js');
 const {
   ZWSP,
+  signed,
+  defaultMark,
+  marked,
   paddingFor,
   markedPaddingFor,
   plainReplaceStateQuietPeriod,
@@ -14,6 +17,7 @@ const {
   lateTitleCommittingNavigation,
   lateUserGestureNavigation,
   lateNavigationFreshMaximum,
+  newMarkDuringPlainReplaceState,
   newPositionDuringPlainReplaceState,
   pageStripsMarkDuringPlainReplaceState,
   pageAppendsToMarkedTitleDuringPlainReplaceState,
@@ -27,7 +31,7 @@ function factorySeam(tab) {
     title: () => tab.title,
     writes: () => tab.writes,
     time: () => tab.clock.now(),
-    setPosition: (position) => tab.module.setPosition(position),
+    setPosition: tab.setPosition,
     navigate: (navigationType, { urlChanged = true, userActivated = false } = {}) =>
       tab.module.currentEntryChanged(navigationType, { urlChanged, userActivated }),
     rewriteTitle(title) {
@@ -40,7 +44,7 @@ function factorySeam(tab) {
 
 function markedSeam(initialTitle) {
   const tab = fakeTitle(initialTitle);
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   return factorySeam(tab);
 }
 
@@ -64,26 +68,49 @@ test('createTabTitle exposes only the title module public interface', () => {
 
 test('a shortcut position marks the page title', () => {
   const tab = fakeTitle('Docs');
-  tab.module.setPosition(2);
-  assert.equal(tab.title, '² Docs');
-  assert.deepEqual(tab.writes, ['² Docs']);
+  tab.setPosition(2);
+  assert.equal(tab.title, marked(2, 'Docs'));
+  assert.deepEqual(tab.writes, [marked(2, 'Docs')]);
 });
 
-test('the initial leading mark seeds the shortcut position', () => {
-  const tab = fakeTitle('² Docs');
+test('the initial leading mark is kept until a position arrives', () => {
+  const tab = fakeTitle(marked(2, 'Docs'));
   tab.title = 'Docs - edited';
   tab.module.titleChanged();
-  assert.equal(tab.title, '² Docs - edited');
-  assert.deepEqual(tab.writes, ['² Docs - edited']);
+  assert.equal(tab.title, marked(2, 'Docs - edited'));
+  assert.deepEqual(tab.writes, [marked(2, 'Docs - edited')]);
+});
+
+test('an initial mark in any style, or an unsigned one, is kept exactly as it is', () => {
+  for (const mark of [signed('[2]'), signed('two'), '² ']) {
+    const tab = fakeTitle(`${mark}Docs`);
+    tab.title = 'Docs - edited';
+    tab.module.titleChanged();
+    assert.deepEqual(tab.writes, [`${mark}Docs - edited`]);
+  }
+});
+
+test('a new mark for the same position replaces the old one on a padded tab in one write', () => {
+  const tab = fakeTitle('1. Introduction');
+  tab.setPosition(2);
+  tab.setPosition(2, signed('2.'));
+  assert.deepEqual(tab.writes, [marked(2, '1. Introduction'), `${signed('2.')}1. Introduction`]);
+});
+
+test('a position with no mark to show leaves the tab on its own title', () => {
+  const tab = fakeTitle('Docs');
+  tab.setPosition(2);
+  tab.setPosition(2, null);
+  assert.deepEqual(tab.writes, [marked(2, 'Docs'), 'Docs']);
 });
 
 test('a page that rewrites its own title gets the mark reapplied to the new title', () => {
   const tab = fakeTitle('(3) Slack');
-  tab.module.setPosition(1);
-  assert.equal(tab.title, '¹ (3) Slack');
+  tab.setPosition(1);
+  assert.equal(tab.title, marked(1, '(3) Slack'));
   tab.title = '(4) Slack';
   tab.module.titleChanged();
-  assert.equal(tab.title, '¹ (4) Slack');
+  assert.equal(tab.title, marked(1, '(4) Slack'));
 });
 
 test('title changes before the shortcut position is known leave the title alone', () => {
@@ -94,56 +121,56 @@ test('title changes before the shortcut position is known leave the title alone'
 
 test("the extension's own title write, observed as a change, does not trigger another write", () => {
   const tab = fakeTitle('Docs');
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   tab.module.titleChanged(); // the observer seeing our own write
   tab.module.titleChanged();
-  assert.deepEqual(tab.writes, ['² Docs']);
+  assert.deepEqual(tab.writes, [marked(2, 'Docs')]);
 });
 
 test('a page that appends to its marked title never shows two marks', () => {
   const tab = fakeTitle('Inbox');
-  tab.module.setPosition(3);
+  tab.setPosition(3);
   for (let i = 0; i < 3; i++) {
     tab.title = tab.title + ' •';
     tab.module.titleChanged();
   }
-  assert.equal(tab.title, '³ Inbox • • •');
+  assert.equal(tab.title, marked(3, 'Inbox • • •'));
 });
 
 test('a page that changes its title every second always shows the mark and its latest title', () => {
   const tab = fakeTitle('0s');
-  tab.module.setPosition(9);
+  tab.setPosition(9);
   for (let s = 1; s <= 5; s++) {
     tab.title = `${s}s`;
     tab.module.titleChanged();
-    assert.equal(tab.title, `⁹ ${s}s`);
+    assert.equal(tab.title, marked(9, `${s}s`));
   }
 });
 
 test('two title modules on the same page settle without stacking or fighting', () => {
   const tab = fakeTitle('Wiki');
   const second = tab.createTitle();
-  tab.module.setPosition(4);
-  second.setPosition(4);
+  tab.setPosition(4);
+  second.setPosition(4, defaultMark(4));
   tab.title = 'Wiki - edited';
   tab.module.titleChanged();
   second.titleChanged();
   tab.module.titleChanged();
-  assert.equal(tab.title, '⁴ Wiki - edited');
-  assert.deepEqual(tab.writes, ['⁴ Wiki', '⁴ Wiki - edited']);
+  assert.equal(tab.title, marked(4, 'Wiki - edited'));
+  assert.deepEqual(tab.writes, [marked(4, 'Wiki'), marked(4, 'Wiki - edited')]);
 });
 
 test('a page that starts with no title and adds one later gets marked', () => {
   const tab = fakeTitle('');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.title = 'Late title';
   tab.module.titleChanged();
-  assert.equal(tab.title, '¹ Late title');
+  assert.equal(tab.title, marked(1, 'Late title'));
 });
 
 test('a seeded mark comes off in one write when an authoritative null position arrives', () => {
-  const tab = fakeTitle('² Docs');
-  tab.module.setPosition(null);
+  const tab = fakeTitle(marked(2, 'Docs'));
+  tab.setPosition(null);
   assert.equal(tab.title, 'Docs');
   assert.deepEqual(tab.writes, ['Docs']);
 });
@@ -151,7 +178,7 @@ test('a seeded mark comes off in one write when an authoritative null position a
 test('a page that strips the mark every time is left with its own title and no more writes', () => {
   const clock = fakeClock();
   const tab = fakeTitle('Fights back', { clock });
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   for (let i = 0; i < 40; i++) tab.fight();
   assert.equal(tab.title, 'Fights back');
   const writesSoFar = tab.writes.length;
@@ -164,10 +191,10 @@ test('a page that strips the mark every time is left with its own title and no m
 test('moving a contested tab gives it one fresh attempt, and it is contested again if the page keeps fighting', () => {
   const clock = fakeClock();
   const tab = fakeTitle('Fights back', { clock });
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   for (let i = 0; i < 40; i++) tab.fight();
-  tab.module.setPosition(5);
-  assert.equal(tab.title, '⁵ Fights back');
+  tab.setPosition(5);
+  assert.equal(tab.title, marked(5, 'Fights back'));
   for (let i = 0; i < 40; i++) tab.fight();
   assert.equal(tab.title, 'Fights back');
   const writesSoFar = tab.writes.length;
@@ -175,13 +202,35 @@ test('moving a contested tab gives it one fresh attempt, and it is contested aga
   assert.equal(tab.writes.length, writesSoFar);
 });
 
+test('a new mark, or a new position with the same mark, gives a contested tab one fresh attempt', () => {
+  const same = signed('*');
+  for (const [position, mark] of [[2, signed('2.')], [3, same]]) {
+    const tab = fakeTitle('Fights back');
+    tab.setPosition(2, same);
+    for (let i = 0; i < 40; i++) tab.fight();
+    assert.equal(tab.title, 'Fights back');
+    tab.setPosition(position, mark);
+    assert.equal(tab.title, `${mark}Fights back`);
+    for (let i = 0; i < 40; i++) tab.fight();
+    assert.equal(tab.title, 'Fights back');
+  }
+});
+
+test('the first answer confirming the mark a tab already showed gives a contested tab no fresh attempt', () => {
+  const tab = fakeTitle(marked(2, 'Fights back'));
+  for (let i = 0; i < 40; i++) tab.fight();
+  const writesSoFar = tab.writes.length;
+  tab.setPosition(2);
+  assert.equal(tab.writes.length, writesSoFar);
+});
+
 test('a resend of the same shortcut position does not give a contested tab a fresh attempt', () => {
   const clock = fakeClock();
   const tab = fakeTitle('Fights back', { clock });
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   for (let i = 0; i < 40; i++) tab.fight();
   const writesSoFar = tab.writes.length;
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   assert.equal(tab.title, 'Fights back');
   assert.equal(tab.writes.length, writesSoFar);
 });
@@ -189,25 +238,25 @@ test('a resend of the same shortcut position does not give a contested tab a fre
 test('a contested page that stops fighting and is then moved is marked normally again', () => {
   const clock = fakeClock();
   const tab = fakeTitle('Calm now', { clock });
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   for (let i = 0; i < 40; i++) tab.fight();
   tab.fighting = false;
-  tab.module.setPosition(3);
+  tab.setPosition(3);
   for (let i = 0; i < 40; i++) tab.fight();
-  assert.equal(tab.title, '³ Calm now');
+  assert.equal(tab.title, marked(3, 'Calm now'));
 });
 
 test('a page that rewrites its title once a second for a minute stays marked', () => {
   const clock = fakeClock();
   const tab = fakeTitle('0s', { clock });
   tab.fighting = false;
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   for (let s = 1; s <= 60; s++) {
     tab.title = `${s}s`;
     tab.module.titleChanged();
     clock.time += 1000;
   }
-  assert.equal(tab.title, '¹ 60s');
+  assert.equal(tab.title, marked(1, '60s'));
 });
 
 // Asking for the shortcut position races with pushes: the answer may have been
@@ -216,47 +265,47 @@ test('a page that rewrites its title once a second for a minute stays marked', (
 test('an answer to a request is applied when no push arrived since the request', () => {
   const tab = fakeTitle('Docs');
   const answer = tab.module.requestPosition();
-  answer(3);
-  assert.equal(tab.title, '³ Docs');
+  answer(3, defaultMark(3));
+  assert.equal(tab.title, marked(3, 'Docs'));
 });
 
 test('an answer that arrives after a newer push is ignored', () => {
   const tab = fakeTitle('Docs');
   const answer = tab.module.requestPosition();
-  tab.module.setPosition(5);
-  answer(2);
-  assert.equal(tab.title, '⁵ Docs');
+  tab.setPosition(5);
+  answer(2, defaultMark(2));
+  assert.equal(tab.title, marked(5, 'Docs'));
 });
 
 test('a page restored from the back/forward cache after its tab moved takes the new position', () => {
   const tab = fakeTitle('Docs');
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   const answer = tab.module.requestPosition();
-  answer(6);
-  assert.equal(tab.title, '⁶ Docs');
+  answer(6, defaultMark(6));
+  assert.equal(tab.title, marked(6, 'Docs'));
 });
 
 test('an answer to an older request is ignored once a newer request was answered', () => {
   const tab = fakeTitle('Docs');
   const older = tab.module.requestPosition();
   const newer = tab.module.requestPosition();
-  newer(4);
-  older(1);
-  assert.equal(tab.title, '⁴ Docs');
+  newer(4, defaultMark(4));
+  older(1, defaultMark(1));
+  assert.equal(tab.title, marked(4, 'Docs'));
 });
 
 test('a held position answer is ignored once the title module is stopped', () => {
   const tab = fakeTitle('Docs');
   const answer = tab.module.requestPosition();
   tab.module.stop();
-  answer(4);
+  answer(4, defaultMark(4));
   assert.equal(tab.title, 'Docs');
   assert.deepEqual(tab.writes, []);
 });
 
 test('loading a marked tab puts it back on its own title', () => {
   const tab = fakeTitle('Docs');
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   const writesBeforeLoading = tab.writes.length;
   tab.module.loading();
   assert.equal(tab.title, 'Docs');
@@ -266,19 +315,19 @@ test('loading a marked tab puts it back on its own title', () => {
 test('a full-load tab is held unmarked until loaded, then padded and marked', () => {
   const tab = fakeTitle('Docs');
   tab.module.loading();
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   assert.equal(tab.title, 'Docs');
   assert.deepEqual(tab.writes, []);
 
   tab.module.loaded();
-  assert.equal(tab.title, '² Docs');
-  assert.deepEqual(tab.writes, [...paddingFor('Docs'), '² Docs']);
+  assert.equal(tab.title, marked(2, 'Docs'));
+  assert.deepEqual(tab.writes, [...paddingFor('Docs'), marked(2, 'Docs')]);
 });
 
 test('title changes during a full load do not contest the tab and the latest title is marked on load', () => {
   const tab = fakeTitle('0');
   tab.module.loading();
-  tab.module.setPosition(4);
+  tab.setPosition(4);
   for (let i = 1; i <= 20; i++) {
     tab.title = String(i);
     tab.module.titleChanged();
@@ -287,26 +336,26 @@ test('title changes during a full load do not contest the tab and the latest tit
   assert.deepEqual(tab.writes, []);
 
   tab.module.loaded();
-  assert.equal(tab.title, '⁴ 20');
-  assert.deepEqual(tab.writes, [...paddingFor('20'), '⁴ 20']);
+  assert.equal(tab.title, marked(4, '20'));
+  assert.deepEqual(tab.writes, [...paddingFor('20'), marked(4, '20')]);
 
   tab.title = '21';
   tab.module.titleChanged();
-  assert.equal(tab.title, '⁴ 21', 'the title changes while held did not contest the tab');
+  assert.equal(tab.title, marked(4, '21'), 'the title changes while held did not contest the tab');
 });
 
 test('a full load whose load event never arrives is padded 10 s after DOMContentLoaded', () => {
   const tab = fakeTitle('Slow');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.domContentLoaded();
   tab.timers.advance(9999);
   assert.equal(tab.title, 'Slow');
   assert.deepEqual(tab.writes, []);
 
   tab.timers.advance(1);
-  assert.equal(tab.title, '¹ Slow');
-  assert.deepEqual(tab.writes, [...paddingFor('Slow'), '¹ Slow']);
+  assert.equal(tab.title, marked(1, 'Slow'));
+  assert.deepEqual(tab.writes, [...paddingFor('Slow'), marked(1, 'Slow')]);
   const writes = tab.writes.length;
   tab.module.loaded();
   assert.equal(tab.writes.length, writes, 'load after the fallback pads nothing more');
@@ -315,7 +364,7 @@ test('a full load whose load event never arrives is padded 10 s after DOMContent
 test('a page with no title at load stays held, then is padded once its title arrives and settles', () => {
   const tab = fakeTitle('');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.loaded();
   assert.deepEqual(tab.writes, []);
 
@@ -326,13 +375,13 @@ test('a page with no title at load stays held, then is padded once its title arr
   assert.equal(tab.title, 'Late');
 
   tab.timers.advance(1);
-  assert.equal(tab.title, '¹ Late');
-  assert.deepEqual(tab.writes, [...paddingFor('Late'), '¹ Late']);
+  assert.equal(tab.title, marked(1, 'Late'));
+  assert.deepEqual(tab.writes, [...paddingFor('Late'), marked(1, 'Late')]);
 });
 
 test('a page restored from cache with no title waits for a late title to settle before padding and marking', () => {
   const tab = fakeTitle('');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.restored();
   assert.deepEqual(tab.writes, []);
 
@@ -342,14 +391,14 @@ test('a page restored from cache with no title waits for a late title to settle 
   tab.timers.advance(499);
   assert.equal(tab.title, 'Late');
   tab.timers.advance(1);
-  assert.equal(tab.title, '¹ Late');
-  assert.deepEqual(tab.writes, [...paddingFor('Late'), '¹ Late']);
+  assert.equal(tab.title, marked(1, 'Late'));
+  assert.deepEqual(tab.writes, [...paddingFor('Late'), marked(1, 'Late')]);
 });
 
 test('a page that clears its title after padding and sets a new one is marked without padding again', () => {
   const tab = fakeTitle('A');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.loaded();
   const writes = tab.writes.length;
 
@@ -358,8 +407,8 @@ test('a page that clears its title after padding and sets a new one is marked wi
   tab.title = 'B';
   tab.module.titleChanged();
 
-  assert.equal(tab.title, '¹ B');
-  assert.deepEqual(tab.writes.slice(writes), ['¹ B']);
+  assert.equal(tab.title, marked(1, 'B'));
+  assert.deepEqual(tab.writes.slice(writes), [marked(1, 'B')]);
 });
 
 test('a loaded page restored from cache with an unmarked title pads immediately and stays unmarked until its position arrives', () => {
@@ -368,16 +417,16 @@ test('a loaded page restored from cache with an unmarked title pads immediately 
   assert.equal(tab.title, 'Docs');
   assert.deepEqual(tab.writes, paddingFor('Docs'));
 
-  tab.module.setPosition(1);
-  assert.equal(tab.title, '¹ Docs');
-  assert.deepEqual(tab.writes, [...paddingFor('Docs'), '¹ Docs']);
+  tab.setPosition(1);
+  assert.equal(tab.title, marked(1, 'Docs'));
+  assert.deepEqual(tab.writes, [...paddingFor('Docs'), marked(1, 'Docs')]);
 });
 
 test('a cache restore of a session-marked title keeps the mark through immediate padding', () => {
-  const tab = fakeTitle('² Docs');
+  const tab = fakeTitle(marked(2, 'Docs'));
   tab.module.restored();
-  assert.equal(tab.title, '² Docs');
-  assert.deepEqual(tab.writes, [...markedPaddingFor('Docs'), '² Docs']);
+  assert.equal(tab.title, marked(2, 'Docs'));
+  assert.deepEqual(tab.writes, [...markedPaddingFor('Docs'), marked(2, 'Docs')]);
 });
 
 test('a cache restore pads an own title containing a zero-width space without altering it', () => {
@@ -392,7 +441,7 @@ test('a cache restore pads an own title containing a zero-width space without al
 
 test('a new-URL same-document navigation holds the tab unmarked and pads after 500 ms', () => {
   const tab = fakeTitle('Docs');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   const writes = tab.writes.length;
 
   tab.module.currentEntryChanged('push', { urlChanged: true, userActivated: false });
@@ -403,8 +452,8 @@ test('a new-URL same-document navigation holds the tab unmarked and pads after 5
   assert.deepEqual(tab.writes.slice(writes), ['Docs']);
 
   tab.timers.advance(1);
-  assert.equal(tab.title, '¹ Docs');
-  assert.deepEqual(tab.writes.slice(writes), ['Docs', ...paddingFor('Docs'), '¹ Docs']);
+  assert.equal(tab.title, marked(1, 'Docs'));
+  assert.deepEqual(tab.writes.slice(writes), ['Docs', ...paddingFor('Docs'), marked(1, 'Docs')]);
 });
 
 
@@ -450,7 +499,7 @@ test('a late title-committing navigation gets a fresh 2 s maximum from its own t
 test('a same-document navigation while awaiting a first title leaves the late-title rule in control', () => {
   const tab = fakeTitle('');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.loaded();
   assert.deepEqual(tab.writes, []);
 
@@ -467,8 +516,8 @@ test('a same-document navigation while awaiting a first title leaves the late-ti
   assert.equal(tab.title, 'Late', 'the late title settles for 500 ms');
   assert.deepEqual(tab.writes, []);
   tab.timers.advance(1);
-  assert.equal(tab.title, '¹ Late');
-  assert.deepEqual(tab.writes, [...paddingFor('Late'), '¹ Late']);
+  assert.equal(tab.title, marked(1, 'Late'));
+  assert.deepEqual(tab.writes, [...paddingFor('Late'), marked(1, 'Late')]);
 });
 
 // The pre-padding invariant: while a tab is not padded, no marked title is
@@ -478,6 +527,11 @@ test('a same-document navigation while awaiting a first title leaves the late-ti
 
 test('a new shortcut position during a plain replaceState window unmarks at once and marks only after padding', () => {
   newPositionDuringPlainReplaceState(markedSeam('Feed'));
+});
+
+
+test('a new mark for the same position during a plain replaceState window unmarks at once and marks only after padding', () => {
+  newMarkDuringPlainReplaceState(markedSeam('Feed'));
 });
 
 
@@ -497,19 +551,19 @@ test('a null position during a plain replaceState window writes the own title an
 
 test('a state-only update (updateCurrentEntry) is not a navigation and is never padded', () => {
   const tab = fakeTitle('Map');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   const writes = tab.writes.length;
 
   tab.module.currentEntryChanged(null, { urlChanged: false, userActivated: false });
   tab.timers.advance(5000);
 
-  assert.equal(tab.title, '¹ Map');
+  assert.equal(tab.title, marked(1, 'Map'));
   assert.equal(tab.writes.length, writes);
 });
 
 test('a same-URL navigation made with a user gesture is unmarked at once', () => {
   const tab = fakeTitle('Map');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   const writes = tab.writes.length;
 
   tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: true });
@@ -520,7 +574,7 @@ test('a same-URL navigation made with a user gesture is unmarked at once', () =>
 test('a same-document navigation during a full load leaves the tab held until the load pads it', () => {
   const tab = fakeTitle('');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.title = 'App';
   tab.module.titleChanged();
 
@@ -530,20 +584,20 @@ test('a same-document navigation during a full load leaves the tab held until th
   assert.deepEqual(tab.writes, []);
 
   tab.module.loaded();
-  assert.equal(tab.title, '¹ App');
-  assert.deepEqual(tab.writes, [...paddingFor('App'), '¹ App']);
+  assert.equal(tab.title, marked(1, 'App'));
+  assert.deepEqual(tab.writes, [...paddingFor('App'), marked(1, 'App')]);
 });
 
 test('a stopped title clears its pending navigation timer and ignores later events', () => {
   const tab = fakeTitle('Feed');
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   const writes = tab.writes.length;
   tab.module.currentEntryChanged('replace', { urlChanged: false, userActivated: false });
   tab.module.stop();
 
   tab.title = 'Feed - edited';
   tab.module.titleChanged();
-  tab.module.setPosition(2);
+  tab.setPosition(2);
   tab.module.loading();
   tab.module.domContentLoaded();
   tab.module.loaded();
@@ -558,7 +612,7 @@ test('a stopped title clears its pending navigation timer and ignores later even
 test('a stopped full load clears its DOMContentLoaded fallback timer', () => {
   const tab = fakeTitle('Slow');
   tab.module.loading();
-  tab.module.setPosition(1);
+  tab.setPosition(1);
   tab.module.domContentLoaded();
   tab.module.stop();
   tab.timers.advance(10000);

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { fakeClock, fakeTimers } = require('./fakes.js');
+const { defaultMark } = require('./title-helpers.js');
 
 const ROOT = path.join(__dirname, '..');
 const readScript = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -180,7 +181,8 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
 
 // The browser side: the extension the content script talks to. Position
 // requests stay pending until the test answers them, so the title can be
-// asserted while the reply is held.
+// asserted while the reply is held. Replies and pushes carry the default
+// style's mark for the position unless the test gives another.
 function createFakeBrowser({ sendsFail = false } = {}) {
   const pendingReplies = [];
   const messageListeners = [];
@@ -198,8 +200,8 @@ function createFakeBrowser({ sendsFail = false } = {}) {
       if (callsFail) throw new Error('Extension context invalidated.');
       pendingReplies.push({
         message,
-        reply(position) {
-          callback({ position });
+        reply(position, mark = defaultMark(position)) {
+          callback({ position, mark });
         },
       });
     },
@@ -222,11 +224,11 @@ function createFakeBrowser({ sendsFail = false } = {}) {
       identityLost = true;
     },
     pushMessage,
-    pushPosition(position) {
-      pushMessage({ type: 'shortcutPosition', position });
+    pushPosition(position, mark = defaultMark(position)) {
+      pushMessage({ type: 'shortcutPosition', position, mark });
     },
-    releaseNext(position) {
-      pendingReplies.shift()?.reply(position);
+    releaseNext(position, mark) {
+      pendingReplies.shift()?.reply(position, mark);
     },
   };
 }

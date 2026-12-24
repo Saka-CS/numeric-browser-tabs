@@ -48,29 +48,40 @@
     return change.status === 'complete' || change.discarded === false;
   }
 
+  // A mark style: one text for each shortcut position 1-9, in order.
   // Not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3; ⁴-⁹ are U+2074-U+2079.
-  const SUPERSCRIPT_DIGITS = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+  const DEFAULT_MARK_STYLE = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
 
-  // Title to display for a title at a shortcut position (or null). A title
-  // that already carries a mark is stripped first, so marks never stack.
-  function markTitle(title, position) {
-    const own = ownTitleOf(title);
-    if (position == null) return own;
-    return SUPERSCRIPT_DIGITS[position - 1] + ' ' + own;
+  // The signature: an invisible separator on each side of a mark's text, by
+  // which a mark of any style is recognised (ADR-0002).
+  const SIGNATURE = '\u2063';
+
+  // A leading mark: a signed text of any kind, or the unsigned superscript
+  // digit and space that earlier versions wrote. A signed mark counts even
+  // without its space, which browsers trim when no title follows it.
+  const LEADING_MARK = /^(?:\u2063[^\u2063]+\u2063 ?|[¹²³⁴⁵⁶⁷⁸⁹] )/;
+
+  // The mark a style gives a shortcut position, ready to go before a title, or
+  // null for a tab without a position.
+  function markFor(style, position) {
+    if (position == null) return null;
+    return SIGNATURE + style[position - 1] + SIGNATURE + ' ';
   }
 
-  // The shortcut position (1-9) a leading mark carries, or null when the title
-  // does not start with a valid mark (a superscript digit followed by exactly
-  // one space).
-  function shortcutPositionOf(title) {
-    const index = SUPERSCRIPT_DIGITS.indexOf(title.charAt(0));
-    if (index === -1 || title.charAt(1) !== ' ') return null;
-    return index + 1;
+  // The mark a title starts with, exactly as written, or null.
+  function markOf(title) {
+    return LEADING_MARK.exec(title)?.[0] ?? null;
   }
 
-  // Removes one leading mark: a superscript digit followed by exactly one space.
+  // Removes one leading mark.
   function ownTitleOf(title) {
-    return shortcutPositionOf(title) === null ? title : title.slice(2);
+    return title.slice(markOf(title)?.length ?? 0);
+  }
+
+  // Title to display for a title and the mark to show (or null). A title that
+  // already carries a mark is stripped first, so marks never stack.
+  function markTitle(title, mark) {
+    return (mark ?? '') + ownTitleOf(title);
   }
 
   // Counts re-marks the page forced. More than 10 within 2 seconds makes the
@@ -144,7 +155,7 @@
   //   mark, continues the current settling window (resetting the 500 ms quiet
   //   timer while keeping the 2 s deadline), and starts a fresh window once
   //   padding has completed. While a tab is not padded it never writes a
-  //   marked title: a new position, or a page rewrite that would carry a
+  //   marked title: a new position or mark, or a page rewrite that would carry a
   //   mark, takes any displayed mark off first by writing the own title (if
   //   the page already set its own unmarked title, nothing is written); the
   //   mark returns only after the padding, so none of the later recorded
@@ -167,8 +178,13 @@
   // page title. It keeps the mark out of history by holding the mark back
   // during loads and same-document navigations and padding history when due.
   function createTabTitle({ readTitle, writeTitle, setTimer, clearTimer, now = Date.now }) {
-    let position = null;
-    let positionKnown = false;
+    // What to show. The mark is shown as given, whatever its style. A mark the
+    // title already carries at the start (a takeover, or a session-restored
+    // title) is kept exactly as it is until an authoritative position arrives;
+    // the position stays undefined until then.
+    let mark = markOf(readTitle());
+    let markKnown = mark !== null;
+    let position;
     let positionsApplied = 0;
     let stopped = false;
     const contest = createContestTracker({ now });
@@ -194,27 +210,31 @@
     // would record the mark before the padding could overwrite it.
     function pendingWrite(current) {
       if (state !== 'padded') return null;
-      if (!positionKnown || contest.isContested()) return null;
+      if (!markKnown || contest.isContested()) return null;
       // A page with no title yet has nothing to mark. Writing one anyway makes
       // the browser create a <title> ahead of the page's own, which then
       // shadows it; the mark goes on once the page sets a title.
       if (ownTitleOf(current) === '') return null;
-      const wanted = markTitle(current, position);
+      const wanted = markTitle(current, mark);
       return current === wanted ? null : wanted;
     }
 
-    function applyPosition(newPosition) {
+    // Takes a shortcut position and the mark to show for it, each null for none.
+    function applyPosition(newPosition, newMark) {
       if (stopped) return;
-      const changed = !positionKnown || newPosition !== position;
-      // Only a different position earns a fresh attempt; a resend of the
-      // same one (the background waking up) does not.
+      // Confirming the mark a title started with is not a change.
+      const changed = !markKnown || newMark !== mark
+        || (position !== undefined && newPosition !== position);
+      // Only a different position or mark earns a fresh attempt; a resend of
+      // the same ones (the background waking up) does not.
       if (changed) contest.reset();
       position = newPosition;
-      positionKnown = true;
+      mark = newMark;
+      markKnown = true;
       positionsApplied++;
-      // Before padding, a changed position is never written as a mark: take
+      // Before padding, a changed position or mark is never written: take
       // the displayed mark off at once so leaving early cannot record it, and
-      // let the padding apply the latest position when it is due.
+      // let the padding apply the latest mark when it is due.
       if (state !== 'padded') {
         if (changed) unmark();
         return;
@@ -290,19 +310,13 @@
       waitForQuiet();
     }
 
-    // The initial title may already carry a mark (a takeover, or a
-    // session-restored title). That displayed mark seeds the position until an
-    // authoritative one arrives.
-    const displayedPosition = shortcutPositionOf(readTitle());
-    if (displayedPosition !== null) applyPosition(displayedPosition);
-
     return {
       setPosition: applyPosition,
       requestPosition() {
         const appliedAtRequest = positionsApplied;
-        return (answeredPosition) => {
+        return (answeredPosition, answeredMark) => {
           if (stopped) return;
-          if (positionsApplied === appliedAtRequest) applyPosition(answeredPosition);
+          if (positionsApplied === appliedAtRequest) applyPosition(answeredPosition, answeredMark);
         };
       },
       // The page changed its title: the title module holds or pads for a
@@ -396,7 +410,7 @@
 
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    markTitle, ownTitleOf, shortcutPositionOf, createTabTitle, newBookmarkDecision,
+    DEFAULT_MARK_STYLE, markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
   };
