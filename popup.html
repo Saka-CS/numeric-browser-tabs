@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Numeric Browser Tabs</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-48.png" alt="" width="24" height="24">
+      <h1>Numeric Browser Tabs</h1>
+    </header>
+    <main id="marks">
+      <p class="intro">Marks each tab with the Ctrl+digit shortcut that selects it.</p>
+      <fieldset>
+        <legend>Mark style</legend>
+        <div class="columns" aria-hidden="true"><span>First tab</span><span>Last tab (9)</span></div>
+        <div id="styles"></div>
+      </fieldset>
+      <p id="problem" role="status"></p>
+    </main>
+    <script src="core.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

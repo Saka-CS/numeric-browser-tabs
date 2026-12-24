@@ -22,8 +22,9 @@ inside its page.
 
 ## Storage
 
-The extension keeps no data store of its own. It uses this data in memory while
-it runs. Your browser saves history and bookmarks as usual, including titles
+The extension saves one thing: the mark style you choose, kept in your browser's
+extension storage on this device and not synced. It uses all other data in
+memory while it runs. Your browser saves history and bookmarks as usual, including titles
 and names the extension has changed, and may sync them if you use browser sync.
 
 ## Sharing

@@ -10,22 +10,29 @@ importScripts('core.js');
 
 const {
   shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  bookmarkRenameDecision, DEFAULT_MARK_STYLE, markFor,
+  bookmarkRenameDecision, markStyleInUse, markFor,
 } = self.NumericTabsCore;
+
+// The mark style the user chose in the popup, or the default when the saved
+// settings cannot be read. Marks must never depend on storage working.
+async function savedMarkStyle() {
+  return markStyleInUse(await chrome.storage.local.get().catch(() => ({})));
+}
 
 // The window's tabs and what to tell each one (by tab id): its shortcut
 // position and the mark to show for it, always together, from one snapshot.
 // Tabs inside a collapsed group are hidden from Ctrl+digit, so they are not
 // counted.
 async function placementsOfWindow(windowId) {
-  const [tabs, collapsedGroups] = await Promise.all([
+  const [tabs, collapsedGroups, markStyle] = await Promise.all([
     chrome.tabs.query({ windowId }),
     chrome.tabGroups.query({ windowId, collapsed: true }),
+    savedMarkStyle(),
   ]);
   const positions = shortcutPositionsByTabId(tabs, collapsedGroups.map((group) => group.id));
   const placements = new Map();
   for (const [tabId, position] of positions) {
-    placements.set(tabId, { position, mark: markFor(DEFAULT_MARK_STYLE, position) });
+    placements.set(tabId, { position, mark: markFor(markStyle.texts, position) });
   }
   return { tabs, placements };
 }
@@ -109,6 +116,17 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 // Collapsing or expanding a group hides or reveals its tabs, shifting everyone.
 chrome.tabGroups.onUpdated.addListener((group) => refreshShortcutPositions(group.windowId));
+
+// The popup saved a setting: re-mark every tab in every window. Sleeping tabs
+// are not woken by a message; they ask when they wake.
+async function refreshAllWindows() {
+  const tabs = await chrome.tabs.query({});
+  await Promise.all([...new Set(tabs.map((tab) => tab.windowId))].map(refreshShortcutPositions));
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local') return refreshAllWindows();
+});
 
 // Tabs open before the extension could reach them (install, extension reload,
 // browser start-up) have no content script yet, so inject it. Sleeping tabs

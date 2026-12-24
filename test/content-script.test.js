@@ -711,3 +711,32 @@ test('a new mark gives a contested tab one fresh attempt, and a resend gives non
   fight();
   assert.equal(page.title, 'Docs');
 });
+
+// The user picks another mark style: the background pushes the same position
+// with that style's mark.
+
+test('a style change on a padded tab replaces the mark in one write, for every style in turn', () => {
+  const { page, browser, settle } = loadPage({ title: '1. Introduction' });
+  const writes = markLoadedTab(page, browser);
+  for (const text of ['1', '1.', '[1]', '①', '¹']) {
+    browser.pushPosition(1, signed(text));
+    settle();
+  }
+  assert.deepEqual(
+    page.writes.slice(writes),
+    ['1', '1.', '[1]', '①', '¹'].map((text) => `\u2063${text}\u2063 1. Introduction`),
+  );
+});
+
+test('a style change while a new page address settles shows only the new style, after the padding', () => {
+  const { page, browser, seam } = loadedPage('Feed');
+  const writes = page.writes.length;
+  seam.navigate('push');
+  seam.advance(200);
+  browser.pushPosition(1, signed('[1]'));
+  browser.pushPosition(1, signed('①'));
+  assert.deepEqual(page.writes.slice(writes), ['Feed'], 'held unmarked');
+
+  seam.advance(300);
+  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed'), `${signed('①')}Feed`]);
+});

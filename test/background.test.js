@@ -10,7 +10,8 @@ const { signed, marked } = require('./title-helpers.js');
 // bookmark store. Like the real one, the store fires onCreated/onChanged for
 // every write, the extension's own included. settle() waits for every
 // listener the events started. `sent` records every message sent to a tab.
-function loadBackground(openTabs) {
+// `settings` is what the extension's local storage holds at the start.
+function loadBackground(openTabs, { settings = {} } = {}) {
   const listeners = new Map();
   const running = [];
   const event = (name) => ({
@@ -32,7 +33,18 @@ function loadBackground(openTabs) {
     fire('bookmarks.onChanged', id, { title, url: bookmarks.get(id).url });
   };
 
+  let storageFails = false;
+
   const chrome = {
+    storage: {
+      local: {
+        get: async () => {
+          if (storageFails) throw new Error('storage cannot be read');
+          return plain(settings);
+        },
+      },
+      onChanged: event('storage.onChanged'),
+    },
     runtime: { onMessage: event('runtime.onMessage'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
     tabs: {
       TAB_ID_NONE: -1,
@@ -70,6 +82,15 @@ function loadBackground(openTabs) {
     rename: writeTitle,
     fire,
     sent,
+    // The popup saving a setting: storage changes, then says so.
+    save(key, newValue) {
+      const change = { oldValue: settings[key], newValue };
+      settings = { ...settings, [key]: newValue };
+      fire('storage.onChanged', { [key]: change }, 'local');
+    },
+    breakStorage() {
+      storageFails = true;
+    },
     // A tab's content script asking what to show.
     ask: (tab) => new Promise((resolve) => {
       fire('runtime.onMessage', { type: 'getShortcutPosition' }, { tab }, (reply) => resolve(plain(reply)));
@@ -112,6 +133,52 @@ test('a tab that finishes loading is alone sent its shortcut position and mark',
   browser.fire('tabs.onUpdated', 200, { status: 'complete' }, windowTabs[10]);
   await browser.settle();
   await new Promise(setImmediate); // the listener does not return its promise
+  assert.deepEqual(
+    browser.sent,
+    [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063¹\u2063 ' }],
+  );
+});
+
+// The saved mark style.
+
+test('a tab that asks is given its mark in the saved style', async () => {
+  for (const [markStyle, first, last] of [
+    ['superscript', '¹', '⁹'], ['plain', '1', '9'], ['dotted', '1.', '9.'],
+    ['bracketed', '[1]', '[9]'], ['circled', '①', '⑨'],
+  ]) {
+    const browser = loadBackground(windowTabs, { settings: { markStyle } });
+    assert.deepEqual(await browser.ask(windowTabs[0]), { position: 1, mark: `\u2063${first}\u2063 ` });
+    assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: `\u2063${last}\u2063 ` });
+  }
+});
+
+test('saving another style sends every tab of every window its mark in that style', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'plain' } });
+  browser.save('markStyle', 'bracketed');
+  await browser.settle();
+  const expected = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+    { tabId: 99 + n, type: 'shortcutPosition', position: n, mark: `\u2063[${n}]\u2063 ` }));
+  expected.push(
+    { tabId: 108, type: 'shortcutPosition', position: null, mark: null },
+    { tabId: 109, type: 'shortcutPosition', position: 9, mark: '\u2063[9]\u2063 ' },
+    { tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063[1]\u2063 ' },
+  );
+  assert.deepEqual(browser.sent.sort((a, b) => a.tabId - b.tabId), expected);
+});
+
+test('an invalid saved style gives superscript marks', async () => {
+  for (const markStyle of ['fancy', 7, null]) {
+    const browser = loadBackground(windowTabs, { settings: { markStyle } });
+    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+  }
+});
+
+test('saved settings that cannot be read give superscript marks', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'plain' } });
+  browser.breakStorage();
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+  browser.fire('tabs.onMoved', 200, { windowId: 2 });
+  await browser.settle();
   assert.deepEqual(
     browser.sent,
     [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063¹\u2063 ' }],

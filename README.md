@@ -1,12 +1,27 @@
 # Numeric Browser Tabs
 
 A local Brave/Chromium extension that prepends each tab's title with the
-superscript digit of its Ctrl+digit shortcut (`¹ GitHub`, `² Docs`, and `⁹` on
+digit of its Ctrl+digit shortcut (`¹ GitHub`, `² Docs`, and `⁹` on
 the last tab of a window with 9 or more tabs). Each mark also carries invisible
 characters by which the extension recognises it. See `CONTEXT.md` for the
 vocabulary and `docs/adr/` for decisions.
 
 Plain JavaScript, Manifest V3, no build step, no dependencies.
+
+## Choose how marks look
+
+Click the extension's toolbar icon to open its popup, and pick a mark style:
+
+| Style | First tab | Last tab (9) |
+|---|---|---|
+| Superscript (default) | `¹ GitHub` | `⁹ GitHub` |
+| Plain | `1 GitHub` | `9 GitHub` |
+| Dotted | `1. GitHub` | `9. GitHub` |
+| Bracketed | `[1] GitHub` | `[9] GitHub` |
+| Circled | `① GitHub` | `⑨ GitHub` |
+
+Open tabs change at once, and the choice is remembered on this device. A
+sleeping tab changes when it wakes.
 
 ## Privacy
 
@@ -39,7 +54,7 @@ owns all title state, timers, history padding, the pre-padding hold and contest
 tracking and is the only writer of the page title, and `background.js`'s
 bookmark handling and messages to tabs against a fake browser. `content.js` is thin event and timer
 wiring only; its page seam is tested automatically by running the real content
-script and core against a fake page and browser.
+script and core against a fake page and browser. The popup is checked by hand.
 
 ## Files
 
@@ -56,6 +71,8 @@ script and core against a fake page and browser.
   renames a bookmark back to its tab's own title when a rename gives it an
   open tab's marked title (the Ctrl+D bubble writes the marked name back when
   it closes). Other renames are left alone.
+- `popup.html`, `popup.css`, `popup.js`: the toolbar popup. It only saves the
+  chosen mark style; `background.js` sees the change and re-marks every tab.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.

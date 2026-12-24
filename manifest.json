@@ -9,8 +9,16 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["scripting", "bookmarks", "tabGroups"],
+  "permissions": ["scripting", "bookmarks", "tabGroups", "storage"],
   "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_title": "Numeric Browser Tabs",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },

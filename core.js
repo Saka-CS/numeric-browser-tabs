@@ -48,9 +48,24 @@
     return change.status === 'complete' || change.discarded === false;
   }
 
-  // A mark style: one text for each shortcut position 1-9, in order.
-  // Not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3; ⁴-⁹ are U+2074-U+2079.
-  const DEFAULT_MARK_STYLE = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+  // The mark styles on offer. Each gives one text for each shortcut position
+  // 1-9, in order; its id is what the settings save. The first is the default.
+  // Superscripts are not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3;
+  // ⁴-⁹ are U+2074-U+2079.
+  const PRESET_MARK_STYLES = [
+    { id: 'superscript', name: 'Superscript', texts: ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'] },
+    { id: 'plain', name: 'Plain', texts: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
+    { id: 'dotted', name: 'Dotted', texts: ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'] },
+    { id: 'bracketed', name: 'Bracketed', texts: ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]'] },
+    { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
+  ];
+
+  // The mark style to use for the saved settings ({ markStyle: id }, as read
+  // from storage). Missing or invalid settings give the default.
+  function markStyleInUse(settings) {
+    return PRESET_MARK_STYLES.find((style) => style.id === settings?.markStyle)
+      ?? PRESET_MARK_STYLES[0];
+  }
 
   // The signature: an invisible separator on each side of a mark's text, by
   // which a mark of any style is recognised (ADR-0002).
@@ -61,11 +76,11 @@
   // without its space, which browsers trim when no title follows it.
   const LEADING_MARK = /^(?:\u2063[^\u2063]+\u2063 ?|[¹²³⁴⁵⁶⁷⁸⁹] )/;
 
-  // The mark a style gives a shortcut position, ready to go before a title, or
-  // null for a tab without a position.
-  function markFor(style, position) {
+  // The mark a style's texts give a shortcut position, ready to go before a
+  // title, or null for a tab without a position.
+  function markFor(texts, position) {
     if (position == null) return null;
-    return SIGNATURE + style[position - 1] + SIGNATURE + ' ';
+    return SIGNATURE + texts[position - 1] + SIGNATURE + ' ';
   }
 
   // The mark a title starts with, exactly as written, or null.
@@ -410,7 +425,7 @@
 
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    DEFAULT_MARK_STYLE, markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
+    PRESET_MARK_STYLES, markStyleInUse, markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
   };

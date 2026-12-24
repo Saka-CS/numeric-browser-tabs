@@ -47,13 +47,51 @@ const S = '\u2063';
 test('the default style gives each shortcut position its superscript, signed and followed by one space', () => {
   const texts = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
   assert.deepEqual(
-    texts.map((_, i) => core.markFor(core.DEFAULT_MARK_STYLE, i + 1)),
+    texts.map((_, i) => core.markFor(core.markStyleInUse({}).texts, i + 1)),
     texts.map((text) => `\u2063${text}\u2063 `),
   );
 });
 
+// The five presets, spelled out from the spec, by the id saved for each.
+const PRESETS = {
+  superscript: ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'],
+  plain: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  dotted: ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'],
+  bracketed: ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]'],
+  circled: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'],
+};
+
+test('the presets are offered in order, each with a name and its nine texts', () => {
+  assert.deepEqual(
+    core.PRESET_MARK_STYLES.map(({ id, name, texts }) => [id, name, texts]),
+    [
+      ['superscript', 'Superscript', PRESETS.superscript],
+      ['plain', 'Plain', PRESETS.plain],
+      ['dotted', 'Dotted', PRESETS.dotted],
+      ['bracketed', 'Bracketed', PRESETS.bracketed],
+      ['circled', 'Circled', PRESETS.circled],
+    ],
+  );
+});
+
+test('the saved settings name the mark style in use', () => {
+  for (const [id, texts] of Object.entries(PRESETS)) {
+    const style = core.markStyleInUse({ markStyle: id });
+    assert.equal(style.id, id);
+    assert.deepEqual(style.texts, texts);
+  }
+});
+
+test('missing or invalid saved settings give the superscript style', () => {
+  const broken = [undefined, null, {}, { markStyle: null }, { markStyle: 3 }, { markStyle: 'fancy' },
+    { markStyle: 'toString' }, { markStyle: ['plain'] }];
+  for (const settings of broken) {
+    assert.equal(core.markStyleInUse(settings).id, 'superscript', JSON.stringify(settings));
+  }
+});
+
 test('a tab without a shortcut position has no mark', () => {
-  assert.equal(core.markFor(core.DEFAULT_MARK_STYLE, null), null);
+  assert.equal(core.markFor(core.markStyleInUse({}).texts, null), null);
 });
 
 test('a mark is the text its style gives the position, whatever the text', () => {

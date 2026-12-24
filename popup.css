@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff;
+  --text: #1d1a33;
+  --muted: #615d78;
+  --tab: #efedf5;
+  --chosen: #fff0df;
+  --chosen-tab: #ffffff;
+  --accent: #b85000;
+  --problem: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1e1b2e;
+    --text: #f1eff8;
+    --muted: #aca7c4;
+    --tab: #2d2942;
+    --chosen: #45301f;
+    --chosen-tab: #5b4029;
+    --accent: #ffa14a;
+    --problem: #ffb4ab;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 400px;
+  margin: 0;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px/20px system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.intro {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The legend and the column headings share one line, over the same grid as the
+   rows below. */
+legend {
+  float: left;
+  padding: 0 0 4px 8px;
+  font-weight: 650;
+}
+
+.columns,
+.style {
+  display: grid;
+  grid-template-columns: 1fr 108px 108px;
+  align-items: center;
+  column-gap: 6px;
+  padding-inline: 8px;
+}
+
+.columns {
+  padding-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.columns span:first-child {
+  grid-column: 2;
+}
+
+.columns span {
+  padding-left: 10px;
+}
+
+#styles {
+  clear: both;
+}
+
+.style {
+  min-height: 42px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.style:has(:checked) {
+  background: var(--chosen);
+}
+
+.style:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  outline: none;
+}
+
+/* An example title, shaped like a browser tab. */
+.tab {
+  overflow: hidden;
+  padding: 4px 10px;
+  border-radius: 8px 8px 2px 2px;
+  background: var(--tab);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.style:hover .tab,
+.style:has(:checked) .tab {
+  background: var(--chosen-tab);
+}
+
+#problem {
+  margin: 12px 8px 0;
+  color: var(--problem);
+}
+
+#problem:empty {
+  margin: 0;
+}
