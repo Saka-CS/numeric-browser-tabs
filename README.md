@@ -19,9 +19,19 @@ Click the extension's toolbar icon to open its popup, and pick a mark style:
 | Dotted | `1. GitHub` | `9. GitHub` |
 | Bracketed | `[1] GitHub` | `[9] GitHub` |
 | Circled | `① GitHub` | `⑨ GitHub` |
+| Custom | your own text | your own text |
 
 Open tabs change at once, and the choice is remembered on this device. A
 sleeping tab changes when it wakes.
+
+**Custom** lets you write the text for each of the nine shortcut positions:
+letters, words, symbols or emoji, with or without the digit, and the same text
+more than once if you like. The first time, the fields hold the texts of the
+style you were using. A preview follows your typing, and your tabs change when
+you press Enter, leave the field or close the popup. Each text can have up to 10
+visible characters (an emoji counts as one); spaces at the ends and line breaks
+are removed. A blank field leaves that position's tab without a mark. Your
+custom style is kept while you use another one.
 
 ## Privacy
 
@@ -73,8 +83,9 @@ script and core against a fake page and browser. The popup is checked by hand.
   marked name back when it closes, edited or not). Renames to anything else,
   a hand-typed `¹ Notes` included, are left alone.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
-  About tabs. It only saves the chosen mark style; `background.js` sees the
-  change and re-marks every tab.
+  About tabs. It only saves the chosen mark style and the custom texts;
+  `background.js` sees the change and re-marks every tab. Text still being typed
+  is reported to `background.js`, which saves it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.

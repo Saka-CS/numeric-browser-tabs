@@ -1,17 +1,23 @@
-// Toolbar popup (glue): shows the mark styles and saves the one picked, and
-// switches between the Marks and About tabs. It never messages browser tabs:
-// the background reacts to the saved setting changing.
+// Toolbar popup (glue): shows the mark styles, saves the one picked and the
+// custom style's texts, and switches between the Marks and About tabs. It never
+// messages browser tabs: the background reacts to the saved settings changing.
 'use strict';
 
-const { PRESET_MARK_STYLES, markStyleInUse } = globalThis.NumericTabsCore;
+const {
+  PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, customStyleTexts, cleanCustomText,
+} = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
+const custom = document.getElementById('custom');
+const fields = document.getElementById('fields');
 const problem = document.getElementById('problem');
+
+const exampleTitle = (text) => (text ? `${text} GitHub` : 'GitHub');
 
 function exampleTab(text) {
   const tab = document.createElement('span');
   tab.className = 'tab';
-  tab.textContent = `${text} GitHub`;
+  tab.textContent = exampleTitle(text);
   return tab;
 }
 
@@ -22,7 +28,6 @@ function styleRow({ id, name, texts }) {
   radio.name = 'markStyle';
   radio.value = id;
   radio.setAttribute('aria-label', name);
-  radio.setAttribute('aria-description', `First tab: ${texts[0]} GitHub. Last tab: ${texts[8]} GitHub.`);
 
   const choice = document.createElement('span');
   choice.className = 'choice';
@@ -30,26 +35,138 @@ function styleRow({ id, name, texts }) {
 
   const row = document.createElement('label');
   row.className = 'style';
-  row.append(choice, exampleTab(texts[0]), exampleTab(texts[8]));
+  row.append(choice);
+  showExamples(row, texts);
   return row;
 }
 
-async function showStyleInUse() {
-  const { id } = markStyleInUse(await chrome.storage.local.get().catch(() => ({})));
-  for (const radio of styles.querySelectorAll('input')) radio.checked = radio.value === id;
+// The custom style has no texts to show until it is first chosen.
+function showExamples(row, texts) {
+  const [choice, ...old] = row.children;
+  for (const example of old) example.remove();
+  let description = 'Your own text or emoji';
+  if (texts) {
+    row.append(exampleTab(texts[0]), exampleTab(texts[8]));
+    description = `First tab: ${exampleTitle(texts[0])}. Last tab: ${exampleTitle(texts[8])}.`;
+  } else {
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    hint.textContent = description;
+    row.append(hint);
+  }
+  choice.querySelector('input').setAttribute('aria-description', description);
 }
 
-styles.append(...PRESET_MARK_STYLES.map(styleRow));
-styles.addEventListener('change', async (event) => {
+styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
+const customRow = styles.lastElementChild;
+
+// The custom style's nine fields.
+const inputs = Array.from({ length: 9 }, (_, i) => {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('aria-describedby', 'limit');
+  const label = document.createElement('label');
+  label.append(i === 8 ? '9 (last tab)' : String(i + 1), input);
+  fields.append(label);
+  return input;
+});
+
+const typedTexts = () => inputs.map((input) => cleanCustomText(input.value));
+
+// Shows how a tab will look with the text in the field last used.
+let previewed = 0;
+function showPreview() {
+  const texts = typedTexts();
+  document.getElementById('preview-label').textContent = `Preview of ${previewed + 1}`;
+  document.getElementById('preview').textContent = exampleTitle(texts[previewed]);
+  showExamples(customRow, texts);
+}
+
+// The settings as last read or saved, or null until they have been read.
+let settings = null;
+
+async function readSettings() {
+  settings ??= await chrome.storage.local.get();
+}
+
+function showSettings() {
+  const { id } = markStyleInUse(settings);
+  for (const radio of styles.querySelectorAll('input')) radio.checked = radio.value === id;
+  custom.hidden = id !== CUSTOM_MARK_STYLE.id;
+  if (settings?.customTexts === undefined) return;
+  customStyleTexts(settings).forEach((text, i) => { inputs[i].value = text; });
+  showPreview();
+}
+
+// Saves changed settings in one write.
+async function write(changes) {
   problem.textContent = '';
   try {
-    await chrome.storage.local.set({ markStyle: event.target.value });
+    await chrome.storage.local.set(changes);
+    if (settings) settings = { ...settings, ...changes };
   } catch {
     problem.textContent = 'Your choice could not be saved. Try again.';
-    await showStyleInUse();
   }
+}
+
+styles.addEventListener('change', async ({ target }) => {
+  const changes = { markStyle: target.value };
+  if (target.value === CUSTOM_MARK_STYLE.id) {
+    // If the settings cannot be read, saved custom texts must not be replaced.
+    await readSettings().catch(() => {});
+    if (settings) changes.customTexts = customStyleTexts(settings);
+  }
+  await write(changes);
+  await readSettings().catch(() => {});
+  showSettings();
 });
-showStyleInUse();
+
+fields.addEventListener('focusin', ({ target }) => {
+  previewed = inputs.indexOf(target);
+  showPreview();
+});
+
+// Half-typed text only goes to the background, which saves it if the popup
+// closes before it is applied here. An idle background is stopped by the
+// browser, ending the connection, so a new one repeats what is still unapplied.
+let port = null;
+
+function reportTyped() {
+  if (!port) {
+    port = chrome.runtime.connect({ name: 'popup' });
+    port.onDisconnect.addListener(() => {
+      port = null;
+      if (hasUnappliedTexts()) reportTyped();
+    });
+  }
+  port.postMessage({ customTexts: typedTexts() });
+}
+
+const hasUnappliedTexts = () => typedTexts().some((text, i) => text !== settings.customTexts[i]);
+
+fields.addEventListener('input', () => {
+  showPreview();
+  reportTyped();
+});
+
+// Applies the typed texts, on Enter or on leaving a field. A field is only
+// tidied now, never while typing, so an input method composing a character is
+// not disturbed.
+function applyTexts({ target }) {
+  if (hasUnappliedTexts()) write({ customTexts: typedTexts() });
+  const clean = cleanCustomText(target.value);
+  if (target.value !== clean) target.value = clean;
+}
+
+fields.addEventListener('focusout', applyTexts);
+fields.addEventListener('keydown', (event) => {
+  // While composing, Enter belongs to the input method.
+  if (event.key === 'Enter' && !event.isComposing) applyTexts(event);
+});
+
+readSettings().catch(() => {}).then(showSettings);
 
 // Marks and About tabs, following the ARIA tabs pattern: one Tab stop, and the
 // arrow keys, Home and End move between tabs and show the one they land on.

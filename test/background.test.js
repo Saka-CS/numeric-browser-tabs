@@ -36,6 +36,13 @@ function loadBackground(openTabs, { settings = {} } = {}) {
   };
 
   let storageFails = false;
+  // Any write to storage, by the popup or the extension itself.
+  const saveAll = (newSettings) => {
+    const changes = Object.fromEntries(Object.entries(newSettings).map(
+      ([key, newValue]) => [key, { oldValue: settings[key], newValue }]));
+    settings = { ...settings, ...newSettings };
+    fire('storage.onChanged', changes, 'local');
+  };
 
   const chrome = {
     storage: {
@@ -44,10 +51,11 @@ function loadBackground(openTabs, { settings = {} } = {}) {
           if (storageFails) throw new Error('storage cannot be read');
           return plain(settings);
         },
+        set: async (changes) => { saveAll(plain(changes)); },
       },
       onChanged: event('storage.onChanged'),
     },
-    runtime: { onMessage: event('runtime.onMessage'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
+    runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
     tabs: {
       TAB_ID_NONE: -1,
       query: async ({ windowId } = {}) => {
@@ -87,14 +95,21 @@ function loadBackground(openTabs, { settings = {} } = {}) {
     fire,
     sent,
     // The popup saving a setting: storage changes, then says so.
-    save(key, newValue) {
-      this.saveAll({ [key]: newValue });
-    },
-    saveAll(newSettings) {
-      const changes = Object.fromEntries(Object.entries(newSettings).map(
-        ([key, newValue]) => [key, { oldValue: settings[key], newValue }]));
-      settings = { ...settings, ...newSettings };
-      fire('storage.onChanged', changes, 'local');
+    save: (key, newValue) => saveAll({ [key]: newValue }),
+    saveAll,
+    // The popup opening its connection. type() reports the texts in its fields,
+    // and close() is the popup going away, however it is dismissed.
+    openPopup() {
+      const on = { message: [], disconnect: [] };
+      fire('runtime.onConnect', {
+        name: 'popup',
+        onMessage: { addListener: (fn) => on.message.push(fn) },
+        onDisconnect: { addListener: (fn) => on.disconnect.push(fn) },
+      });
+      return {
+        type: (customTexts) => on.message.forEach((fn) => running.push(Promise.resolve(fn({ customTexts })))),
+        close: () => on.disconnect.forEach((fn) => running.push(Promise.resolve(fn()))),
+      };
     },
     breakStorage() {
       storageFails = true;
@@ -198,6 +213,27 @@ test('changing a custom text sends every tab of every window its mark again', as
   for (const tabId of [100, 200]) {
     assert.equal(browser.sent.find((message) => message.tabId === tabId).mark, '\u2063first\u2063 ');
   }
+});
+
+test('text typed in the popup reaches the tabs only once the popup closes', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'custom', customTexts: CUSTOM_TEXTS } });
+  const popup = browser.openPopup();
+  popup.type(['f', ...CUSTOM_TEXTS.slice(1)]);
+  popup.type(['first', ...CUSTOM_TEXTS.slice(1)]);
+  await browser.settle();
+  assert.deepEqual(browser.sent, [], 'half-typed text is held back');
+
+  popup.close();
+  await browser.settle();
+  assert.equal(browser.sent.length, windowTabs.length);
+  assert.equal(browser.sent.find(({ tabId }) => tabId === 200).mark, '\u2063first\u2063 ');
+});
+
+test('a popup that closes with nothing typed changes nothing', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'custom', customTexts: CUSTOM_TEXTS } });
+  browser.openPopup().close();
+  await browser.settle();
+  assert.deepEqual(browser.sent, []);
 });
 
 test('a custom style whose saved texts are invalid gives superscript marks', async () => {

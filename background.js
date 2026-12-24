@@ -123,6 +123,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') return refreshAllWindows();
 });
 
+// Closing the popup applies custom text still being typed, as leaving its field
+// does. A closing popup may be gone before its own save gets out, so it reports
+// what is typed over a connection, and the last report is saved when that ends.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'popup') return;
+  let customTexts = null;
+  port.onMessage.addListener((message) => { customTexts = message.customTexts; });
+  port.onDisconnect.addListener(() => {
+    if (customTexts) return chrome.storage.local.set({ customTexts }).catch(() => {});
+  });
+});
+
 // Tabs open before the extension could reach them (install, extension reload,
 // browser start-up) have no content script yet, so inject it. Sleeping tabs
 // are skipped so they are never woken; they ask for their position on wake.
