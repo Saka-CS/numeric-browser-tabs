@@ -6,34 +6,44 @@ A local Brave/Chromium extension that marks each tab's title with the number of 
 
 **Shortcut position**:
 The digit (1–9) whose Ctrl+digit shortcut selects a given tab: tabs 1–8 by their place among the window's visible tabs (a **Hidden tab** is skipped and has no position), and 9 for the window's last visible tab when it is the 9th or later. The shortcut's behaviour is the sole authority; visual tab order, pinning and groups only matter insofar as the shortcut honours them.
-_Avoid_: Index, rank, tab number
+_Avoid_: Index, rank
+
+**Tab number**:
+A tab's count among the window's visible tabs: 1, 2, 3 and so on, with no upper limit. Tab 9 of 12 has tab number 9 but no **Shortcut position**; tab 12 of 12 has tab number 12 and shortcut position 9.
+_Avoid_: Place, index, position
+
+**Mark every tab**:
+The user's choice, off by default, to mark tabs by their **Tab number** rather than only those with a **Shortcut position**. In a preset style every visible tab is then marked, and the last tab shows its tab number unless the user keeps the **Last-tab mark** on it. In the **Custom style** the **Custom list** decides which tabs are marked.
 
 **Mark**:
-The text the current **Mark style** gives a tab's shortcut position, followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab without a shortcut position, or whose position has a blank text in the **Custom style**, carries none.
+The text the current **Mark style** gives a tab's shortcut position (or its **Tab number**, under **Mark every tab**), followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab the mark style gives no text, or a blank one, carries none. Without **Mark every tab**, that includes every tab without a shortcut position.
 _Avoid_: Badge, prefix, label, number, marker
 
 **Mark style**:
-The user's choice of what marks look like: one text for each shortcut position 1–9. One style applies to every tab at a time. It is either a preset, or the **Custom style**.
+The user's choice of what marks look like: one text for each shortcut position 1–9, and under **Mark every tab** the texts for tab numbers too. One style applies to every tab at a time. It is either a preset, or the **Custom style**.
 _Avoid_: Theme, format, marker type
 
 **Custom style**:
-The mark style whose nine texts the user writes. The texts need not contain the digit.
+The mark style whose texts the user writes: nine, one for each shortcut position, or the **Custom list** under **Mark every tab**. The two are kept separately. The texts need not contain the digit.
+
+**Custom list**:
+The custom style's texts under **Mark every tab**: one for each tab number from 1 up to as many as the user adds, and optionally one for the window's last visible tab, whatever its number, which wins over that tab's numbered text. A tab not in the list carries no mark.
 
 **Signature**:
 The invisible characters every mark carries so it can be recognised as a mark whatever its style, and never confused with a page's own text that looks the same. A plain superscript digit and space without a signature, as written by earlier versions, still counts as a mark.
 
 **Last-tab mark**:
-The mark for shortcut position 9 (`⑨` in the default style), carried by the window's last visible tab when that tab is the 9th or later. If the strip ends in a collapsed group, that is the tab just before the group.
+The mark for shortcut position 9 (`⑨` in the default style), carried by the window's last visible tab when that tab is the 9th or later. Under **Mark every tab** a preset style shows it only if the user keeps it. If the strip ends in a collapsed group, that is the tab just before the group.
 
 **Own title**:
 The title the page itself sets, without any mark. When a page rewrites its title, the rewrite becomes the new own title and is marked again.
 _Avoid_: Original title, real title
 
 **Unmarkable tab**:
-A tab whose title the extension cannot change: browser-internal pages, the New Tab page, the web store, the built-in PDF viewer, and similar. It keeps its shortcut position, so neighbouring marks show a gap rather than shifting.
+A tab whose title the extension cannot change: browser-internal pages, the New Tab page, the web store, the built-in PDF viewer, and similar. It keeps its shortcut position and tab number, so neighbouring marks show a gap rather than shifting.
 
 **Hidden tab**:
-A tab inside a collapsed group, which Ctrl+digit skips. It has no shortcut position and no mark, and leaves no gap: visible tabs are numbered as if it were absent. Expanding the group gives its tabs positions and marks again.
+A tab inside a collapsed group, which Ctrl+digit skips. It has no shortcut position, no tab number and no mark, and leaves no gap: visible tabs are numbered as if it were absent. Expanding the group gives its tabs their positions, numbers and marks again.
 _Avoid_: Collapsed tab, grouped tab
 
 **Sleeping tab**:
@@ -44,5 +54,5 @@ _Avoid_: Discarded tab, frozen tab
 The burst of unmarked title writes a tab makes after each navigation, ending on the mark, so the browser's history records the own title and never the mark. A tab that already shows a mark keeps it through immediate padding until an authoritative shortcut position refreshes it. While a tab is not padded it never writes a marked title: a full load stays unmarked until its padding is done and its position is known, and after a same-document navigation it stays unmarked too. A title-committing same-document navigation (new URL or user gesture) cancels any pending padding and starts a fresh settling window (500 ms of title quiet, 2 s at most from that navigation's own time), so a late navigation is padded with its own page's title rather than the previous one. A plain replaceState (same URL, no user gesture) records no title at commit, so the tab keeps its displayed mark while nothing needs writing; it continues the current settling window by resetting the 500 ms quiet timer while keeping the 2 s deadline, and starts a fresh window once padding has completed. If a new shortcut position or mark arrives before the padding, or a page title rewrite would carry a mark (including when the page appends to the marked title), the mark comes off at once by writing the own title; if the page already sets its own title without the mark, nothing is written before padding. The mark returns only after the padding. A same-document navigation during a full load or while awaiting a first title does not start or move a settling window; the load, its fallback, or the arrival of the first title stays in control.
 
 **Contested tab**:
-A tab whose page keeps undoing its mark. The extension stops re-marking it until the page reloads, the tab's shortcut position changes or the mark style changes, any of which grants one fresh attempt.
+A tab whose page keeps undoing its mark. The extension stops re-marking it until the page reloads, or the tab's shortcut position or the mark it should show changes, any of which grants one fresh attempt.
 _Avoid_: Hostile tab, stubborn tab
