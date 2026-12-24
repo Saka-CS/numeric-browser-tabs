@@ -13,9 +13,9 @@ developer or to any server, and has no analytics, ads or accounts.
   whether you just interacted with the page tell it when to update the title
   and help keep the number out of your browser history.
 - **Tabs and tab groups**: their order and state determine each tab's number.
-- **Bookmarks**: when one is added or edited, its name and address are used to
-  remove a shortcut number from the name. An edited bookmark is compared with
-  the titles and addresses of your open tabs.
+- **Bookmarks**: when one is added or edited, its name is used to
+  remove a shortcut number from it, and its address only to tell bookmarks from
+  folders.
 
 It needs access to all sites because a tab's title can only be changed from
 inside its page.

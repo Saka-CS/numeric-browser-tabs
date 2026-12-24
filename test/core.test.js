@@ -166,52 +166,12 @@ test('marking an already-marked title never stacks marks, whatever the old style
   }
 });
 
-test('a bookmark named after an open tab\'s marked title is renamed to its own title', () => {
-  const bookmark = { title: '¹ GitHub', url: 'https://github.com/' };
-  const openTabs = [{ url: 'https://github.com/', title: '¹ GitHub' }];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), 'GitHub');
-});
-
-test('a bookmark carrying a different (previous) mark of the tab is still renamed', () => {
-  const bookmark = { title: '³ GitHub', url: 'https://github.com/' };
-  const openTabs = [{ url: 'https://github.com/', title: '² GitHub' }];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), 'GitHub');
-});
-
-test('a marked-looking bookmark that matches no open tab URL is left alone', () => {
-  const bookmark = { title: '¹ Something', url: 'https://example.com/' };
-  const openTabs = [{ url: 'https://github.com/', title: '¹ Something' }];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
-});
-
-test('a bookmark whose name was edited by hand is left alone even when the URL matches', () => {
-  const bookmark = { title: '¹ My GitHub', url: 'https://github.com/' };
-  const openTabs = [{ url: 'https://github.com/', title: '¹ GitHub' }];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
-});
-
-test('a bookmark already named with the own title is left alone', () => {
-  const bookmark = { title: 'GitHub', url: 'https://github.com/' };
-  const openTabs = [{ url: 'https://github.com/', title: '¹ GitHub' }];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
-});
-
-test('with several tabs on one URL, the tab whose marked title matches gives the name', () => {
-  const bookmark = { title: '⁵ Inbox (4)', url: 'https://mail.example.com/' };
-  const openTabs = [
-    { url: 'https://mail.example.com/', title: '¹ Inbox (3)' },
-    { url: 'https://mail.example.com/', title: '⁵ Inbox (4)' },
-  ];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), 'Inbox (4)');
-});
-
-test('with several tabs on one URL, a name matching none of them is left alone', () => {
-  const bookmark = { title: '² Inbox (9)', url: 'https://mail.example.com/' };
-  const openTabs = [
-    { url: 'https://mail.example.com/', title: '¹ Inbox (3)' },
-    { url: 'https://mail.example.com/', title: '⁵ Inbox (4)' },
-  ];
-  assert.equal(core.bookmarkRenameDecision(bookmark, openTabs), null);
+test('a renamed bookmark loses a signed mark only', () => {
+  assert.equal(core.bookmarkRenameDecision(`${S}[1]${S} GitHub`), 'GitHub');
+  assert.equal(core.bookmarkRenameDecision(`${S}1.${S}`), '');
+  for (const title of ['GitHub', '¹ Notes', '1. Introduction', `${S}1 Docs`, `Docs ${S}1${S} more`, '']) {
+    assert.equal(core.bookmarkRenameDecision(title), null, JSON.stringify(title));
+  }
 });
 
 // A tab's shortcut position, from its place among its window's visible tabs.
