@@ -52,10 +52,10 @@ script and core against a fake page and browser.
   the position and the mark to show, and pushes both when tabs open, close, move or change windows; injects
   the content script into already-open (non-sleeping) tabs on install,
   extension reload and browser start-up; strips the mark from every new
-  bookmark (synced and imported ones too, whether or not a tab matches), and
-  renames a bookmark back to its tab's own title when a rename gives it an
-  open tab's marked title (the Ctrl+D bubble writes the marked name back when
-  it closes). Other renames are left alone.
+  bookmark (synced and imported ones too), and strips a signed mark from a
+  renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
+  marked name back when it closes, edited or not). Renames to anything else,
+  a hand-typed `¹ Notes` included, are left alone.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.

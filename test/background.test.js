@@ -9,7 +9,8 @@ const { signed, marked } = require('./title-helpers.js');
 // Runs background.js against a fake browser holding the given open tabs and a
 // bookmark store. Like the real one, the store fires onCreated/onChanged for
 // every write, the extension's own included. settle() waits for every
-// listener the events started. `sent` records every message sent to a tab.
+// listener the events started. `sent` records every message sent to a tab, and
+// tabReads() counts the times the open tabs were read.
 function loadBackground(openTabs) {
   const listeners = new Map();
   const running = [];
@@ -22,6 +23,7 @@ function loadBackground(openTabs) {
     for (const fn of listeners.get(name) ?? []) running.push(Promise.resolve(fn(...args)));
   };
   const sent = [];
+  let tabReads = 0;
   // Messages come from the worker's own context: copy them into the test's.
   const plain = (message) => JSON.parse(JSON.stringify(message));
   const bookmarks = new Map();
@@ -36,8 +38,10 @@ function loadBackground(openTabs) {
     runtime: { onMessage: event('runtime.onMessage'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
     tabs: {
       TAB_ID_NONE: -1,
-      query: async ({ windowId } = {}) =>
-        openTabs.filter((tab) => windowId === undefined || tab.windowId === windowId),
+      query: async ({ windowId } = {}) => {
+        tabReads++;
+        return openTabs.filter((tab) => windowId === undefined || tab.windowId === windowId);
+      },
       sendMessage: async (tabId, message) => { sent.push({ tabId, ...plain(message) }); },
       onCreated: unusedEvent(), onRemoved: unusedEvent(), onMoved: event('tabs.onMoved'),
       onDetached: unusedEvent(), onAttached: unusedEvent(), onUpdated: event('tabs.onUpdated'),
@@ -70,6 +74,7 @@ function loadBackground(openTabs) {
     rename: writeTitle,
     fire,
     sent,
+    tabReads: () => tabReads,
     // A tab's content script asking what to show.
     ask: (tab) => new Promise((resolve) => {
       fire('runtime.onMessage', { type: 'getShortcutPosition' }, { tab }, (reply) => resolve(plain(reply)));
@@ -118,31 +123,10 @@ test('a tab that finishes loading is alone sent its shortcut position and mark',
   );
 });
 
-const markedTabs = [{ url: 'https://example.com/', title: '² Example Domain' }];
-
-test('a new bookmark of a marked tab is renamed to its own title', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('² Example Domain', 'https://example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), 'Example Domain');
-});
-
-// Chromium's Ctrl+D / star bubble creates the bookmark, then writes its Name
-// field (filled with the marked title when it opened) back when it closes,
-// after the extension already renamed it (issue #8).
-test('the Ctrl+D bubble writing the marked title back on close is renamed again', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('² Example Domain', 'https://example.com/');
-  await browser.settle();
-  browser.rename(id, '² Example Domain');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), 'Example Domain');
-});
-
 // Every new bookmark loses a leading mark, matching tab or not (issue #9):
 // synced, imported and hand-named bookmarks included.
-test('a new marked bookmark that matches no open tab loses its mark', async () => {
-  const browser = loadBackground(markedTabs);
+test('a new bookmark loses its mark', async () => {
+  const browser = loadBackground([]);
   const id = browser.create('¹ Notes', 'https://notes.example.com/');
   await browser.settle();
   assert.equal(browser.titleOf(id), 'Notes');
@@ -227,47 +211,6 @@ test('many marked bookmarks created at once all lose their marks', async () => {
   ids.forEach((id, i) => assert.equal(browser.titleOf(id), `Synced ${i}`));
 });
 
-// Only new bookmarks lose any mark; a rename is cleaned up only when it
-// gives an open tab's marked title (the Ctrl+D bubble's write-back).
-test('an existing bookmark renamed to a marked name matching no open tab is left alone', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('Notes', 'https://notes.example.com/');
-  await browser.settle();
-  browser.rename(id, '¹ Notes');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '¹ Notes');
-});
-
-test('a bookmark renamed by hand to a different name is left alone', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('² Example Domain', 'https://example.com/');
-  await browser.settle();
-  browser.rename(id, '² My example');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '² My example');
-});
-
-// Any rename counts, not just the bubble's (ADR-0001): a name set by hand to
-// an open tab's marked title is indistinguishable from the bubble's write.
-test('an old bookmark renamed by hand to a marked tab title gets the own title', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('Example', 'https://example.com/');
-  await browser.settle();
-  browser.rename(id, '⁷ Example Domain');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), 'Example Domain');
-});
-
-// #8's rule needs the same URL as well as the open tab's marked title.
-test('a bookmark renamed to a marked tab title under a different URL is left alone', async () => {
-  const browser = loadBackground(markedTabs);
-  const id = browser.create('Other', 'https://other.example.com/');
-  await browser.settle();
-  browser.rename(id, '² Example Domain');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '² Example Domain');
-});
-
 // Signed marks (ADR-0002).
 
 test('a new bookmark loses a signed mark in any style, matching tab or not', async () => {
@@ -297,12 +240,74 @@ test('a new folder whose name starts with a signed mark is left alone', async ()
   assert.equal(browser.titleOf(id), marked(4, 'Reading'));
 });
 
-test("the Ctrl+D bubble writing an open tab's signed title back on close is renamed again", async () => {
-  const title = marked(2, 'Example Domain');
-  const browser = loadBackground([{ url: 'https://example.com/', title }]);
-  const id = browser.create(title, 'https://example.com/');
+// Renames (ADR-0001): only a signed mark is removed, whatever tabs are open.
+
+test('a name edited in the Ctrl+D bubble behind the mark loses only the mark', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create(marked(2, 'Example Domain'), 'https://example.com/');
   await browser.settle();
-  browser.rename(id, title);
+  browser.rename(id, marked(2, 'My example'));
   await browser.settle();
-  assert.equal(browser.titleOf(id), 'Example Domain');
+  assert.equal(browser.titleOf(id), 'My example');
+});
+
+// Chromium's Ctrl+D / star bubble creates the bookmark, then writes its Name
+// field (filled with the marked title when it opened) back when it closes,
+// after the extension already renamed it (issue #8).
+test('the Ctrl+D bubble writing the marked title back loses a mark in any style, matching tab or not', async () => {
+  const url = 'https://example.com/';
+  for (const text of ['¹', '1', '1.', '[1]', '①', '👩‍💻']) {
+    const title = `${signed(text)}Example Domain`;
+    for (const openTabs of [[], [{ id: 1, index: 0, windowId: 1, groupId: -1, url, title }]]) {
+      const browser = loadBackground(openTabs);
+      const id = browser.create(title, url);
+      await browser.settle();
+      browser.rename(id, title);
+      await browser.settle();
+      assert.equal(browser.titleOf(id), 'Example Domain', `mark ${text}, ${openTabs.length} tabs`);
+    }
+  }
+});
+
+test('a rename to an unsigned mark, or to a real name that looks like one, is left alone', async () => {
+  const url = 'https://example.com/';
+  for (const name of ['¹ Notes', '1. Introduction', '[1] Notes', '① Notes']) {
+    // The tab shows the very same name, which no longer makes a difference.
+    const browser = loadBackground([{ id: 1, index: 0, windowId: 1, groupId: -1, url, title: name }]);
+    const id = browser.create('Notes', url);
+    await browser.settle();
+    browser.rename(id, name);
+    await browser.settle();
+    assert.equal(browser.titleOf(id), name);
+  }
+});
+
+test('a rename to a signed mark before a name that looks like a mark keeps that name', async () => {
+  for (const name of ['¹ Notes', '1. Introduction']) {
+    const browser = loadBackground([]);
+    const id = browser.create('Notes', 'https://notes.example.com/');
+    await browser.settle();
+    browser.rename(id, signed('1.') + name);
+    await browser.settle();
+    assert.equal(browser.titleOf(id), name);
+  }
+});
+
+test('a folder renamed to a name starting with a signed mark is left alone', async () => {
+  const browser = loadBackground([]);
+  const id = browser.create('Reading', undefined);
+  await browser.settle();
+  browser.rename(id, marked(4, 'Reading'));
+  await browser.settle();
+  assert.equal(browser.titleOf(id), marked(4, 'Reading'));
+});
+
+test('cleaning up new and renamed bookmarks never reads the open tabs', async () => {
+  const browser = loadBackground(windowTabs);
+  const id = browser.create(marked(2, 'Example Domain'), 'https://example.com/');
+  await browser.settle();
+  browser.rename(id, marked(2, 'My example'));
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'My example');
+  assert.equal(browser.tabReads(), 0);
 });

@@ -395,17 +395,11 @@
     return own === title ? null : own;
   }
 
-  // Bookmark rename decision: the own title to rename a bookmark to when it
-  // is renamed, or null to leave it alone.
-  function bookmarkRenameDecision(bookmark, openTabs) {
-    for (const tab of openTabs) {
-      const own = ownTitleOf(tab.title);
-      if (tab.url === bookmark.url && bookmark.title !== own
-          && ownTitleOf(bookmark.title) === own) {
-        return own;
-      }
-    }
-    return null;
+  // Bookmark rename decision: the name to give a bookmark that was just renamed,
+  // or null to leave it alone. Only a signed mark is stripped: a plain
+  // superscript digit and space may have been typed by hand.
+  function bookmarkRenameDecision(title) {
+    return title.startsWith(SIGNATURE) ? newBookmarkDecision(title) : null;
   }
 
   const api = {

@@ -53,31 +53,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ignored.
 //
 // Every new bookmark loses a leading mark, whether or not an open tab matches,
-// so synced and imported ones are cleaned up too. The strip fires onChanged
-// with an unmarked name, which the rename rule below leaves alone.
+// so synced and imported ones are cleaned up too. The strip fires onChanged,
+// so the rename rule below then sees the new name.
 async function stripMarkFromNewBookmark(id, { title, url }) {
   if (!url) return;
   const newTitle = newBookmarkDecision(title);
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
-// A rename is cleaned up only when it gives an open tab's marked title: the
-// Ctrl+D / star bubble creates the bookmark, then writes its Name field
-// (filled with the marked title when it opened) back when it closes. Our own
-// rename fires onChanged too, but with the own title, so it ends there.
-async function renameBookmarkToOwnTitle(id, { title, url }) {
+// A rename loses only a signed mark. The Ctrl+D / star bubble creates the
+// bookmark, then writes its Name field (filled with the marked title when it
+// opened, and possibly edited since) back when it closes.
+async function stripMarkFromRenamedBookmark(id, { title, url }) {
   // A change event that doesn't touch the name has no title.
   if (!url || title === undefined) return;
-  const openTabs = await chrome.tabs.query({});
-  const newTitle = bookmarkRenameDecision(
-    { title, url },
-    openTabs.map((tab) => ({ url: tab.url, title: tab.title ?? '' })),
-  );
+  const newTitle = bookmarkRenameDecision(title);
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
 chrome.bookmarks.onCreated.addListener(stripMarkFromNewBookmark);
-chrome.bookmarks.onChanged.addListener(renameBookmarkToOwnTitle);
+chrome.bookmarks.onChanged.addListener(stripMarkFromRenamedBookmark);
 
 // Send every tab of the window its shortcut position and mark.
 async function refreshShortcutPositions(windowId) {
