@@ -82,6 +82,24 @@ test('the saved settings name the mark style in use', () => {
   }
 });
 
+// Spelled out, at the edges of Unicode's ranges of circled numbers.
+const PRESET_TEXTS_BY_NUMBER = {
+  circled: { 1: '①', 9: '⑨', 10: '⑩', 12: '⑫', 20: '⑳', 21: '㉑', 35: '㉟', 36: '㊱', 50: '㊿', 51: '51', 100: '100' },
+  superscript: { 1: '¹', 9: '⁹', 10: '¹⁰', 12: '¹²', 20: '²⁰', 21: '²¹', 35: '³⁵', 36: '³⁶', 50: '⁵⁰', 51: '⁵¹', 100: '¹⁰⁰' },
+  plain: { 1: '1', 9: '9', 10: '10', 12: '12', 20: '20', 21: '21', 35: '35', 36: '36', 50: '50', 51: '51', 100: '100' },
+  dotted: { 1: '1.', 9: '9.', 10: '10.', 12: '12.', 20: '20.', 21: '21.', 35: '35.', 36: '36.', 50: '50.', 51: '51.', 100: '100.' },
+  bracketed: { 1: '[1]', 9: '[9]', 10: '[10]', 12: '[12]', 20: '[20]', 21: '[21]', 35: '[35]', 36: '[36]', 50: '[50]', 51: '[51]', 100: '[100]' },
+};
+
+for (const [id, texts] of Object.entries(PRESET_TEXTS_BY_NUMBER)) {
+  test(`the ${id} preset has a text for any tab number`, () => {
+    const { textFor } = core.markStyleInUse({ markStyle: id });
+    for (const [number, text] of Object.entries(texts)) {
+      assert.equal(textFor(Number(number)), text, `tab ${number}`);
+    }
+  });
+}
+
 test('missing or invalid saved settings give the circled style', () => {
   const broken = [undefined, null, {}, { markStyle: null }, { markStyle: 3 }, { markStyle: 'fancy' },
     { markStyle: 'toString' }, { markStyle: ['plain'] }];

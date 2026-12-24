@@ -185,13 +185,15 @@ legend {
   outline-offset: -2px;
 }
 
-.choice {
+.choice,
+.option label {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.choice input {
+.choice input,
+.option input {
   width: 16px;
   height: 16px;
   margin: 0;
@@ -280,6 +282,32 @@ legend {
 
 .preview .tab {
   background: var(--chosen-tab);
+}
+
+.option {
+  margin-top: 8px;
+  padding: 6px 8px 0;
+  border-top: 1px solid var(--tab);
+}
+
+.option label {
+  width: fit-content;
+  padding-right: 4px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.option label:has(:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+}
+
+/* Lines up with the label's text, past the checkbox. */
+.option p {
+  margin: 0 0 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 #problem {

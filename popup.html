@@ -18,13 +18,17 @@
       <p class="intro">Marks each tab with the Ctrl+digit shortcut that selects it.</p>
       <fieldset>
         <legend>Mark style</legend>
-        <div class="columns" aria-hidden="true"><span>First tab</span><span id="last-tab"></span></div>
+        <div class="columns" aria-hidden="true"><span>First tab</span><span id="second-example"></span></div>
         <div id="styles"></div>
       </fieldset>
       <div id="custom" role="group" aria-label="Custom text for each position" hidden>
         <div id="fields"></div>
         <p id="limit"></p>
         <p class="preview"><span id="preview-label"></span><span id="preview" class="tab"></span></p>
+      </div>
+      <div id="every-tab" class="option">
+        <label><input type="checkbox" id="mark-every-tab" aria-describedby="every-tab-hint">Mark every tab</label>
+        <p id="every-tab-hint">Counts straight through to the last tab, including tabs without a shortcut.</p>
       </div>
       <p id="problem" role="status"></p>
     </section>

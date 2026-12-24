@@ -11,8 +11,9 @@ const { signed, marked } = require('./title-helpers.js');
 // every write, the extension's own included. settle() waits for every
 // listener the events started. `sent` records every message sent to a tab, and
 // tabReads() counts the times the open tabs were read.
-// `settings` is what the extension's local storage holds at the start.
-function loadBackground(openTabs, { settings = {} } = {}) {
+// `settings` is what the extension's local storage holds at the start, and
+// `groups` the tab groups, each { id, windowId, collapsed }.
+function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
   const listeners = new Map();
   const running = [];
   const event = (name) => ({
@@ -66,7 +67,11 @@ function loadBackground(openTabs, { settings = {} } = {}) {
       onCreated: unusedEvent(), onRemoved: unusedEvent(), onMoved: event('tabs.onMoved'),
       onDetached: unusedEvent(), onAttached: unusedEvent(), onUpdated: event('tabs.onUpdated'),
     },
-    tabGroups: { query: async () => [], onUpdated: unusedEvent() },
+    tabGroups: {
+      query: async ({ windowId, collapsed }) => groups.filter(
+        (group) => group.windowId === windowId && group.collapsed === collapsed),
+      onUpdated: event('tabGroups.onUpdated'),
+    },
     bookmarks: {
       onCreated: event('bookmarks.onCreated'),
       onChanged: event('bookmarks.onChanged'),
@@ -110,6 +115,12 @@ function loadBackground(openTabs, { settings = {} } = {}) {
         type: (customTexts) => on.message.forEach((fn) => running.push(Promise.resolve(fn({ customTexts })))),
         close: () => on.disconnect.forEach((fn) => running.push(Promise.resolve(fn()))),
       };
+    },
+    // The user collapsing or expanding a tab group.
+    setCollapsed(id, collapsed) {
+      const group = groups.find((candidate) => candidate.id === id);
+      group.collapsed = collapsed;
+      fire('tabGroups.onUpdated', group);
     },
     breakStorage() {
       storageFails = true;
@@ -260,6 +271,101 @@ test('saved settings that cannot be read give circled marks', async () => {
     browser.sent,
     [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063①\u2063 ' }],
   );
+});
+
+// Mark every tab: preset styles mark tabs by their tab number.
+
+const tabsOfWindow = (windowId, count) => Array.from(
+  { length: count }, (_, index) => ({ id: windowId * 100 + index, index, windowId, groupId: -1 }));
+
+// The [position, mark text] each tab of a window was last sent, in tab order.
+function lastSent(browser, tabs) {
+  return tabs.map(({ id }) => {
+    const { position, mark } = browser.sent.findLast(({ tabId }) => tabId === id);
+    return [position, mark && /^\u2063(.+)\u2063 $/.exec(mark)[1]];
+  });
+}
+
+test('marking every tab gives each visible tab its tab number, the last included, and keeps shortcut positions', async () => {
+  const first8 = [[1, '①'], [2, '②'], [3, '③'], [4, '④'], [5, '⑤'], [6, '⑥'], [7, '⑦'], [8, '⑧']];
+  for (const [count, expected] of [
+    [1, first8.slice(0, 1)],
+    [3, first8.slice(0, 3)],
+    [8, first8],
+    [9, [...first8, [9, '⑨']]],
+    [10, [...first8, [null, '⑨'], [9, '⑩']]],
+    [12, [...first8, [null, '⑨'], [null, '⑩'], [null, '⑪'], [9, '⑫']]],
+  ]) {
+    const tabs = tabsOfWindow(1, count);
+    const browser = loadBackground(tabs, { settings: { markEveryTab: true } });
+    browser.fire('tabs.onMoved', 100, { windowId: 1 });
+    await browser.settle();
+    assert.deepEqual(lastSent(browser, tabs), expected, `${count} tabs`);
+  }
+});
+
+test('with every tab marked, the custom style marks tabs as it does without', async () => {
+  const settings = { markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: true };
+  const browser = loadBackground(windowTabs, { settings });
+  browser.fire('tabs.onMoved', 100, { windowId: 1 });
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, windowTabs.slice(0, 10)), [
+    [1, 'one'], [2, null], [3, '🔥'], [4, '🔥'], [5, 'a b'], [6, '6'], [7, '[7]'], [8, '👩‍💻'],
+    [null, null], [9, 'last'],
+  ]);
+});
+
+test('a missing or invalid option to mark every tab counts as off', async () => {
+  for (const markEveryTab of [undefined, null, false, 0, 1, 'true', 'false', {}, [true]]) {
+    const browser = loadBackground(windowTabs, { settings: { markEveryTab } });
+    assert.deepEqual(await browser.ask(windowTabs[8]), { position: null, mark: null }, JSON.stringify(markEveryTab));
+    assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: '\u2063⑨\u2063 ' });
+  }
+});
+
+test('changing the option to mark every tab re-marks every tab of every window, each window counted alone', async () => {
+  const window1 = tabsOfWindow(1, 11);
+  const window2 = tabsOfWindow(2, 10);
+  const browser = loadBackground([...window1, ...window2], { settings: { markStyle: 'dotted' } });
+  const first8 = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n}.`]);
+
+  browser.save('markEveryTab', true);
+  await browser.settle();
+  assert.equal(browser.sent.length, 21);
+  assert.deepEqual(lastSent(browser, window1), [...first8, [null, '9.'], [null, '10.'], [9, '11.']]);
+  assert.deepEqual(lastSent(browser, window2), [...first8, [null, '9.'], [9, '10.']]);
+
+  browser.save('markEveryTab', false);
+  await browser.settle();
+  assert.equal(browser.sent.length, 42);
+  assert.deepEqual(lastSent(browser, window1), [...first8, [null, null], [null, null], [9, '9.']]);
+  assert.deepEqual(lastSent(browser, window2), [...first8, [null, null], [9, '9.']]);
+});
+
+test('with every tab marked, hidden tabs are neither marked nor counted until their group expands', async () => {
+  // Tabs 3 and 4 and the last one are in collapsed groups; tab 7 is in an
+  // expanded one.
+  const tabs = tabsOfWindow(1, 13).map((tab) => ({
+    ...tab, groupId: { 2: 5, 3: 5, 6: 6, 12: 7 }[tab.index] ?? -1,
+  }));
+  const groups = [
+    { id: 5, windowId: 1, collapsed: true }, { id: 6, windowId: 1, collapsed: false },
+    { id: 7, windowId: 1, collapsed: true },
+  ];
+  const browser = loadBackground(tabs, { settings: { markStyle: 'plain' }, groups });
+  browser.save('markEveryTab', true);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [
+    [1, '1'], [2, '2'], [null, null], [null, null], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'],
+    [8, '8'], [null, '9'], [9, '10'], [null, null],
+  ]);
+
+  browser.setCollapsed(5, false);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [
+    [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [null, '9'],
+    [null, '10'], [null, '11'], [9, '12'], [null, null],
+  ]);
 });
 
 // Every new bookmark loses a leading mark, matching tab or not (issue #9):

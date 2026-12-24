@@ -1,19 +1,20 @@
-// Toolbar popup (glue): shows the mark styles, saves the one picked and the
-// custom style's texts, and switches between the Marks and About tabs. It never
+// Toolbar popup (glue): shows the mark styles, saves the one picked, the custom
+// style's texts and whether every tab is marked, and switches between the Marks and About tabs. It never
 // messages browser tabs: the background reacts to the saved settings changing.
 'use strict';
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleInUse, customStyleTexts, cleanCustomText,
+  markStyleInUse, marksEveryTab, customStyleTexts, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
 const custom = document.getElementById('custom');
 const fields = document.getElementById('fields');
+const everyTab = document.getElementById('every-tab');
+const everyTabBox = document.getElementById('mark-every-tab');
 const problem = document.getElementById('problem');
 
-document.getElementById('last-tab').textContent = `Last tab (${LAST_TAB_POSITION})`;
 document.getElementById('limit').textContent =
   `Up to ${CUSTOM_TEXT_LIMIT} characters each. Leave one blank for no mark.`;
 
@@ -26,8 +27,16 @@ function exampleTab(text) {
   return tab;
 }
 
+// The settings as last read or saved, or null until they have been read.
+let settings = null;
+
+// The second example of each style: the last tab, or a tab with a two-digit
+// number while every tab is marked.
+const EXAMPLE_TAB_NUMBER = 12;
+const secondExampleName = () => (marksEveryTab(settings) ? `${EXAMPLE_TAB_NUMBER}th tab` : 'Last tab');
+
 // One row: a radio button named after the style and described by its examples.
-function styleRow({ id, name, texts }) {
+function styleRow({ id, name }) {
   const radio = document.createElement('input');
   radio.type = 'radio';
   radio.name = 'markStyle';
@@ -41,18 +50,19 @@ function styleRow({ id, name, texts }) {
   const row = document.createElement('label');
   row.className = 'style';
   row.append(choice);
-  showExamples(row, texts);
   return row;
 }
 
-// The custom style has no texts to show until it is first chosen.
+// Shows a style's two example texts, or a hint for the custom style, which has
+// no texts until it is first chosen.
 function showExamples(row, texts) {
   const [choice, ...old] = row.children;
   for (const example of old) example.remove();
   let description = 'Your own text or emoji';
   if (texts) {
-    row.append(exampleTab(texts[0]), exampleTab(texts.at(-1)));
-    description = `First tab: ${exampleTitle(texts[0])}. Last tab: ${exampleTitle(texts.at(-1))}.`;
+    const [first, second] = texts;
+    row.append(exampleTab(first), exampleTab(second));
+    description = `First tab: ${exampleTitle(first)}. ${secondExampleName()}: ${exampleTitle(second)}.`;
   } else {
     const hint = document.createElement('span');
     hint.className = 'hint';
@@ -62,8 +72,25 @@ function showExamples(row, texts) {
   choice.querySelector('input').setAttribute('aria-description', description);
 }
 
+function showPresetExamples() {
+  const every = marksEveryTab(settings);
+  document.getElementById('second-example').textContent =
+    every ? secondExampleName() : `${secondExampleName()} (${LAST_TAB_POSITION})`;
+  PRESET_MARK_STYLES.forEach(({ textFor }, i) => {
+    showExamples(styles.children[i], [textFor(1), textFor(every ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION)]);
+  });
+}
+
+// The custom style only has texts for shortcut positions, so it gives the 12th
+// tab none.
+function showCustomExamples(texts) {
+  showExamples(customRow, texts && [texts[0], marksEveryTab(settings) ? '' : texts.at(-1)]);
+}
+
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
 const customRow = styles.lastElementChild;
+showPresetExamples();
+showCustomExamples(null);
 
 // The custom style's fields, one for each shortcut position.
 const inputs = Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
@@ -87,11 +114,8 @@ function showPreview() {
   const texts = typedTexts();
   document.getElementById('preview-label').textContent = `Preview of ${previewed + 1}`;
   document.getElementById('preview').textContent = exampleTitle(texts[previewed]);
-  showExamples(customRow, texts);
+  showCustomExamples(texts);
 }
-
-// The settings as last read or saved, or null until they have been read.
-let settings = null;
 
 async function readSettings() {
   settings ??= await chrome.storage.local.get();
@@ -101,6 +125,9 @@ function showSettings() {
   const { id } = markStyleInUse(settings);
   for (const radio of styles.querySelectorAll('input')) radio.checked = radio.value === id;
   custom.hidden = id !== CUSTOM_MARK_STYLE.id;
+  everyTab.hidden = !custom.hidden;
+  everyTabBox.checked = marksEveryTab(settings);
+  showPresetExamples();
   if (settings?.customTexts === undefined) return;
   customStyleTexts(settings).forEach((text, i) => { inputs[i].value = text; });
   showPreview();
@@ -125,6 +152,12 @@ styles.addEventListener('change', async ({ target }) => {
     if (settings) changes.customTexts = customStyleTexts(settings);
   }
   await write(changes);
+  await readSettings().catch(() => {});
+  showSettings();
+});
+
+everyTabBox.addEventListener('change', async () => {
+  await write({ markEveryTab: everyTabBox.checked });
   await readSettings().catch(() => {});
   showSettings();
 });

@@ -33,6 +33,14 @@ visible characters (an emoji counts as one); spaces at the ends and line breaks
 are removed. A blank field leaves that position's tab without a mark. Your
 custom style is kept while you use another one.
 
+**Mark every tab**, below the styles and off by default, marks tabs past the 8th
+too. Each window counts straight through, so a window with 12 tabs shows
+`① … ⑧ ⑨ ⑩ ⑪ ⑫`, and the last tab shows its own number instead of `⑨`. Every style
+but Custom has this option. The shortcuts themselves do not change: Ctrl+1 to
+Ctrl+8 select tabs 1–8, Ctrl+9 selects the last tab, and the tabs between have
+none. Tabs in a collapsed group are not marked or counted. Circled uses plain
+numbers from 51.
+
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
@@ -70,15 +78,16 @@ script and core against a fake page and browser. The popup is checked by hand.
 
 ## Files
 
-- `core.js`: pure decisions (shortcut positions, the preset mark styles,
-  cleaning custom texts, marking, own titles, history padding) and the unified
-  `createTabTitle` module, which owns all title state, timers, padding, hold
-  and contest tracking and is the only title writer. Loads as a classic content
-  script, via `importScripts` in the service worker, and via `require` in Node.
+- `core.js`: pure decisions (shortcut positions, tab numbers, which mark each
+  tab gets, the preset mark styles, cleaning custom texts, marking, own titles,
+  history padding) and the unified `createTabTitle` module, which owns all title
+  state, timers, padding, hold and contest tracking and is the only title writer.
+  Loads as a classic content script, via `importScripts` in the service worker,
+  and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" with
   the position and the mark to show, and pushes both when tabs open, close,
-  move or change windows, and to every tab when the saved mark style or custom
-  texts change; saves custom text still being typed when the popup closes;
+  move or change windows, and to every tab when a saved setting changes;
+  saves custom text still being typed when the popup closes;
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload and browser start-up; strips the mark from every new
   bookmark (synced and imported ones too), and strips a signed mark from a
@@ -86,9 +95,10 @@ script and core against a fake page and browser. The popup is checked by hand.
   marked name back when it closes, edited or not). Renames to anything else, a
   hand-typed `¹ Notes` included, are left alone.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
-  About tabs. It only saves the chosen mark style and the custom texts;
-  `background.js` sees the change and re-marks every tab. Text still being typed
-  is reported to `background.js`, which saves it if the popup closes first.
+  About tabs. It only saves the chosen mark style, the custom texts and
+  whether every tab is marked; `background.js` sees the change and re-marks
+  every tab. Text still being typed is reported to `background.js`, which saves
+  it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.

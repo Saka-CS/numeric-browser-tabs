@@ -23,18 +23,24 @@
     return positions;
   }
 
-  // Shortcut position (or null) for each tab of a window, as a Map by tab id.
-  // Ctrl+digit skips tabs hidden in a collapsed group, so they are left out of
-  // the count: they carry no position and the visible tabs number among
-  // themselves.
-  function shortcutPositionsByTabId(tabs, collapsedGroupIds) {
+  // Tab number (or null) for each tab of a window, as a Map by tab id in strip
+  // order. Ctrl+digit skips tabs hidden in a collapsed group, so they are left
+  // out of the count and the visible tabs number among themselves.
+  function tabNumbersByTabId(tabs, collapsedGroupIds) {
     const collapsed = new Set(collapsedGroupIds);
     const ordered = [...tabs].sort((a, b) => a.index - b.index);
-    const visible = ordered.filter((tab) => !collapsed.has(tab.groupId));
-    const positions = shortcutPositionsForWindow(visible.length);
-    const byTabId = new Map(ordered.map((tab) => [tab.id, null]));
-    visible.forEach((tab, i) => byTabId.set(tab.id, positions[i]));
-    return byTabId;
+    let count = 0;
+    return new Map(ordered.map((tab) => [tab.id, collapsed.has(tab.groupId) ? null : ++count]));
+  }
+
+  // Shortcut position (or null) for each tab of a window, as a Map by tab id.
+  // Hidden tabs have neither a tab number nor a position.
+  function shortcutPositionsByTabId(tabs, collapsedGroupIds) {
+    const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
+    const visibleCount = [...numbers.values()].filter((number) => number !== null).length;
+    const positions = shortcutPositionsForWindow(visibleCount);
+    return new Map([...numbers].map(
+      ([tabId, number]) => [tabId, number === null ? null : positions[number - 1]]));
   }
 
   // A sleeping tab is never woken just to be marked.
@@ -48,16 +54,35 @@
     return change.status === 'complete' || change.discarded === false;
   }
 
-  // The mark styles on offer. Each gives one text for each shortcut position
-  // 1-9, in order; its id is what the settings save. The first is the default.
+  // Unicode has circled numbers up to 50, in three separate ranges: ①-⑳ from
+  // U+2460, ㉑-㉟ from U+3251 and ㊱-㊿ from U+32B1. Later numbers are plain.
+  function circledNumber(number) {
+    if (number <= 20) return String.fromCodePoint(0x2460 + number - 1);
+    if (number <= 35) return String.fromCodePoint(0x3251 + number - 21);
+    if (number <= 50) return String.fromCodePoint(0x32b1 + number - 36);
+    return String(number);
+  }
+
   // Superscripts are not contiguous in Unicode: ¹²³ are U+00B9, U+00B2, U+00B3;
   // ⁴-⁹ are U+2074-U+2079.
+  const superscriptNumber = (number) =>
+    String(number).replace(/\d/g, (digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[digit]);
+
+  // A preset: textFor gives its text for any number, and texts those for the
+  // shortcut positions 1-9, in order.
+  function presetMarkStyle(id, name, textFor) {
+    const texts = Array.from({ length: LAST_TAB_POSITION }, (_, i) => textFor(i + 1));
+    return { id, name, texts, textFor };
+  }
+
+  // The preset mark styles on offer. A style's id is what the settings save.
+  // The first is the default.
   const PRESET_MARK_STYLES = [
-    { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
-    { id: 'superscript', name: 'Superscript', texts: ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'] },
-    { id: 'plain', name: 'Plain', texts: ['1', '2', '3', '4', '5', '6', '7', '8', '9'] },
-    { id: 'dotted', name: 'Dotted', texts: ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'] },
-    { id: 'bracketed', name: 'Bracketed', texts: ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]'] },
+    presetMarkStyle('circled', 'Circled', circledNumber),
+    presetMarkStyle('superscript', 'Superscript', superscriptNumber),
+    presetMarkStyle('plain', 'Plain', (number) => `${number}`),
+    presetMarkStyle('dotted', 'Dotted', (number) => `${number}.`),
+    presetMarkStyle('bracketed', 'Bracketed', (number) => `[${number}]`),
   ];
 
   // The signature: an invisible separator on each side of a mark's text, by
@@ -109,6 +134,13 @@
       ?? PRESET_MARK_STYLES[0];
   }
 
+  // Whether tabs are marked by their tab number rather than only those with a
+  // shortcut position: the saved markEveryTab is true and a preset is in use.
+  // The custom style has no texts for tab numbers.
+  function marksEveryTab(settings) {
+    return settings?.markEveryTab === true && markStyleInUse(settings).id !== CUSTOM_MARK_STYLE.id;
+  }
+
   // The texts the custom style has, or starts from if it was never saved: those
   // of the preset in use.
   function customStyleTexts(settings) {
@@ -120,12 +152,34 @@
   // without its space, which browsers trim when no title follows it.
   const LEADING_MARK = new RegExp(`^(?:${SIGNATURE}[^${SIGNATURE}]+${SIGNATURE} ?|[¹²³⁴⁵⁶⁷⁸⁹] )`);
 
-  // The mark a style's texts give a shortcut position, ready to go before a
-  // title, or null for a tab without a position or a position whose text is
-  // blank.
-  function markFor(texts, position) {
-    const text = texts[position - 1];
+  // The mark with a given text, ready to go before a title, or null for a
+  // blank or missing text.
+  function markOfText(text) {
     return text ? SIGNATURE + text + SIGNATURE + ' ' : null;
+  }
+
+  // The mark a style's texts give a shortcut position, or null for a tab
+  // without a position or a position whose text is blank.
+  function markFor(texts, position) {
+    return markOfText(texts[position - 1]);
+  }
+
+  // What to tell each tab of a window, as a Map by tab id: its shortcut
+  // position and the mark to show for it, each null for none. While every tab
+  // is marked the mark is for its tab number instead.
+  function placementsByTabId(tabs, collapsedGroupIds, settings) {
+    const style = markStyleInUse(settings);
+    const everyTab = marksEveryTab(settings);
+    const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
+    const placements = new Map();
+    for (const [tabId, position] of shortcutPositionsByTabId(tabs, collapsedGroupIds)) {
+      const number = numbers.get(tabId);
+      const mark = everyTab
+        ? markOfText(number && style.textFor(number))
+        : markFor(style.texts, position);
+      placements.set(tabId, { position, mark });
+    }
+    return placements;
   }
 
   // The mark a title starts with, exactly as written, or null.
@@ -465,8 +519,8 @@
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, customStyleTexts, cleanCustomText,
-    markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, customStyleTexts,
+    cleanCustomText, markFor, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
   };

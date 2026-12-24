@@ -13,8 +13,8 @@ developer or to any server, and has no analytics, ads or accounts.
 - **Page addresses and activity**: page address changes, page updates and
   whether you just interacted with the page tell it when to update the title
   and help keep the mark out of your browser history.
-- **Tabs and tab groups**: their order and state determine which shortcut
-  selects each tab, and so its mark.
+- **Tabs and tab groups**: their order and state determine each tab's number
+  and shortcut, and so its mark.
 - **Bookmarks**: when one is added or edited, its name is used to remove a mark
   from it, and its address only to tell bookmarks from folders.
 
@@ -23,9 +23,10 @@ inside its page.
 
 ## Storage
 
-The extension saves two things: the mark style you choose, and the texts of your
-custom style if you make one. Both are kept in your browser's extension storage
-on this device and not synced. It uses all other data in memory while it runs.
+The extension saves only your settings: the mark style you choose, the texts of
+your custom style if you make one, and whether to mark every tab. They
+are kept in your browser's extension storage on this device and not synced. It
+uses all other data in memory while it runs.
 
 Your browser saves history and bookmarks as usual, including titles and names
 the extension has changed, and may sync them if you use browser sync.

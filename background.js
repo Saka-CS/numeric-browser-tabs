@@ -9,32 +9,26 @@
 importScripts('core.js');
 
 const {
-  shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  bookmarkRenameDecision, markStyleInUse, markFor,
+  placementsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
+  bookmarkRenameDecision,
 } = self.NumericTabsCore;
 
-// The mark style the user chose in the popup, or the default when the saved
-// settings cannot be read. Marks must never depend on storage working.
-async function savedMarkStyle() {
-  return markStyleInUse(await chrome.storage.local.get().catch(() => ({})));
+// The settings the user chose in the popup, or none when they cannot be read,
+// which gives the defaults. Marks must never depend on storage working.
+async function savedSettings() {
+  return chrome.storage.local.get().catch(() => ({}));
 }
 
 // The window's tabs and what to tell each one (by tab id): its shortcut
 // position and the mark to show for it, always together, from one snapshot.
-// Tabs inside a collapsed group are hidden from Ctrl+digit, so they are not
-// counted.
 async function placementsOfWindow(windowId) {
-  const [tabs, collapsedGroups, markStyle] = await Promise.all([
+  const [tabs, collapsedGroups, settings] = await Promise.all([
     chrome.tabs.query({ windowId }),
     chrome.tabGroups.query({ windowId, collapsed: true }),
-    savedMarkStyle(),
+    savedSettings(),
   ]);
-  const positions = shortcutPositionsByTabId(tabs, collapsedGroups.map((group) => group.id));
-  const placements = new Map();
-  for (const [tabId, position] of positions) {
-    placements.set(tabId, { position, mark: markFor(markStyle.texts, position) });
-  }
-  return { tabs, placements };
+  const collapsedGroupIds = collapsedGroups.map((group) => group.id);
+  return { tabs, placements: placementsByTabId(tabs, collapsedGroupIds, settings) };
 }
 
 const NO_PLACEMENT = { position: null, mark: null };
