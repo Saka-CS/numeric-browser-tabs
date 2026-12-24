@@ -48,8 +48,77 @@ h1 {
   font-weight: 650;
 }
 
+/* The popup's own sections, underlined so they do not look like the example
+   browser tabs (.tab). */
+#tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 12px;
+  border-bottom: 1px solid var(--tab);
+}
+
+#tabs button {
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+#tabs button:hover {
+  color: var(--text);
+}
+
+#tabs [aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 650;
+}
+
+#tabs button:focus-visible,
+[role="tabpanel"]:focus-visible,
+a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+}
+
+#tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+[role="tabpanel"]:focus-visible {
+  outline-offset: 4px;
+}
+
+#about p,
+#about ul {
+  margin: 0 0 12px;
+}
+
+#about ul {
+  padding: 0;
+  list-style: none;
+}
+
+#about li + li {
+  margin-top: 4px;
+}
+
+#about a {
+  color: var(--accent);
+}
+
+#about #version {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .intro {
-  margin: 8px 0 16px;
+  margin: 0 0 16px;
   color: var(--muted);
   font-size: 13px;
 }

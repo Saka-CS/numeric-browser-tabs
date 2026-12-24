@@ -10,7 +10,11 @@
       <img src="icons/icon-48.png" alt="" width="24" height="24">
       <h1>Numeric Browser Tabs</h1>
     </header>
-    <main id="marks">
+    <div id="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="marks-tab" aria-controls="marks" aria-selected="true">Marks</button>
+      <button type="button" role="tab" id="about-tab" aria-controls="about" aria-selected="false" tabindex="-1">About</button>
+    </div>
+    <section id="marks" role="tabpanel" aria-labelledby="marks-tab" tabindex="0">
       <p class="intro">Marks each tab with the Ctrl+digit shortcut that selects it.</p>
       <fieldset>
         <legend>Mark style</legend>
@@ -18,7 +22,15 @@
         <div id="styles"></div>
       </fieldset>
       <p id="problem" role="status"></p>
-    </main>
+    </section>
+    <section id="about" role="tabpanel" aria-labelledby="about-tab" tabindex="0" hidden>
+      <p>To number your tabs, this extension reads page titles, page addresses and activity, your tabs and groups, and bookmarks you add or edit. This all happens in your browser. Nothing is sent to the developer or any server.</p>
+      <ul>
+        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy policy</a></li>
+        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/issues" target="_blank" rel="noreferrer">Report a problem or ask a question</a></li>
+      </ul>
+      <p id="version"></p>
+    </section>
     <script src="core.js"></script>
     <script src="popup.js"></script>
   </body>

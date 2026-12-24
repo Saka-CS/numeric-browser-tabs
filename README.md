@@ -26,7 +26,8 @@ sleeping tab changes when it wakes.
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
-See the [privacy policy](PRIVACY.md).
+The popup's **About** tab says what data is used and shows the version, with
+links to the [privacy policy](PRIVACY.md) and the issue tracker.
 
 ## Load it unpacked
 
@@ -71,8 +72,9 @@ script and core against a fake page and browser. The popup is checked by hand.
   renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
   marked name back when it closes, edited or not). Renames to anything else,
   a hand-typed `¹ Notes` included, are left alone.
-- `popup.html`, `popup.css`, `popup.js`: the toolbar popup. It only saves the
-  chosen mark style; `background.js` sees the change and re-marks every tab.
+- `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
+  About tabs. It only saves the chosen mark style; `background.js` sees the
+  change and re-marks every tab.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.
