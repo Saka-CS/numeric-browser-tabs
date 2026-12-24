@@ -1,11 +1,12 @@
 // Toolbar popup (glue): shows the mark styles, saves the one picked, the custom
-// style's texts and whether every tab is marked, and switches between the Marks and About tabs. It never
-// messages browser tabs: the background reacts to the saved settings changing.
+// style's texts and the options for marking every tab, and switches between the
+// Marks and About tabs. It never messages browser tabs: the background reacts to
+// the saved settings changing.
 'use strict';
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleInUse, marksEveryTab, customStyleTexts, cleanCustomText,
+  markStyleInUse, marksEveryTab, keepsLastTabMark, customStyleTexts, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
@@ -13,6 +14,8 @@ const custom = document.getElementById('custom');
 const fields = document.getElementById('fields');
 const everyTab = document.getElementById('every-tab');
 const everyTabBox = document.getElementById('mark-every-tab');
+const keepLast = document.getElementById('keep-last');
+const keepLastBox = document.getElementById('keep-last-tab-mark');
 const problem = document.getElementById('problem');
 
 document.getElementById('limit').textContent =
@@ -31,9 +34,10 @@ function exampleTab(text) {
 let settings = null;
 
 // The second example of each style: the last tab, or a tab with a two-digit
-// number while every tab is marked.
+// number while tabs are counted straight through.
 const EXAMPLE_TAB_NUMBER = 12;
-const secondExampleName = () => (marksEveryTab(settings) ? `${EXAMPLE_TAB_NUMBER}th tab` : 'Last tab');
+const countsStraightThrough = () => marksEveryTab(settings) && !keepsLastTabMark(settings);
+const secondExampleName = () => (countsStraightThrough() ? `${EXAMPLE_TAB_NUMBER}th tab` : 'Last tab');
 
 // One row: a radio button named after the style and described by its examples.
 function styleRow({ id, name }) {
@@ -73,18 +77,18 @@ function showExamples(row, texts) {
 }
 
 function showPresetExamples() {
-  const every = marksEveryTab(settings);
+  const straight = countsStraightThrough();
   document.getElementById('second-example').textContent =
-    every ? secondExampleName() : `${secondExampleName()} (${LAST_TAB_POSITION})`;
+    straight ? secondExampleName() : `${secondExampleName()} (${LAST_TAB_POSITION})`;
   PRESET_MARK_STYLES.forEach(({ textFor }, i) => {
-    showExamples(styles.children[i], [textFor(1), textFor(every ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION)]);
+    showExamples(styles.children[i], [textFor(1), textFor(straight ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION)]);
   });
 }
 
 // The custom style only has texts for shortcut positions, so it gives the 12th
 // tab none.
 function showCustomExamples(texts) {
-  showExamples(customRow, texts && [texts[0], marksEveryTab(settings) ? '' : texts.at(-1)]);
+  showExamples(customRow, texts && [texts[0], countsStraightThrough() ? '' : texts.at(-1)]);
 }
 
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
@@ -127,6 +131,8 @@ function showSettings() {
   custom.hidden = id !== CUSTOM_MARK_STYLE.id;
   everyTab.hidden = !custom.hidden;
   everyTabBox.checked = marksEveryTab(settings);
+  keepLast.hidden = !marksEveryTab(settings);
+  keepLastBox.checked = keepsLastTabMark(settings);
   showPresetExamples();
   if (settings?.customTexts === undefined) return;
   customStyleTexts(settings).forEach((text, i) => { inputs[i].value = text; });
@@ -156,11 +162,14 @@ styles.addEventListener('change', async ({ target }) => {
   showSettings();
 });
 
-everyTabBox.addEventListener('change', async () => {
-  await write({ markEveryTab: everyTabBox.checked });
+async function saveOption(changes) {
+  await write(changes);
   await readSettings().catch(() => {});
   showSettings();
-});
+}
+
+everyTabBox.addEventListener('change', () => saveOption({ markEveryTab: everyTabBox.checked }));
+keepLastBox.addEventListener('change', () => saveOption({ keepLastTabMark: keepLastBox.checked }));
 
 fields.addEventListener('focusin', ({ target }) => {
   previewed = inputs.indexOf(target);

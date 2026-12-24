@@ -310,6 +310,15 @@ legend {
   line-height: 16px;
 }
 
+/* Belongs to the option above it, so it starts where that option's text does. */
+#keep-last {
+  margin: 4px 0 0 24px;
+}
+
+#keep-last[hidden] {
+  display: none;
+}
+
 #problem {
   margin: 8px 8px 0;
   color: var(--problem);

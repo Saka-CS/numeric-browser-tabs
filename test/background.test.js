@@ -368,6 +368,90 @@ test('with every tab marked, hidden tabs are neither marked nor counted until th
   ]);
 });
 
+test('keeping the last-tab mark gives the last of 10 or more visible tabs the text for 9, and changes nothing below that', async () => {
+  const first8 = [[1, '①'], [2, '②'], [3, '③'], [4, '④'], [5, '⑤'], [6, '⑥'], [7, '⑦'], [8, '⑧']];
+  for (const [count, expected] of [
+    [1, first8.slice(0, 1)],
+    [8, first8],
+    [9, [...first8, [9, '⑨']]],
+    [10, [...first8, [null, '⑨'], [9, '⑨']]],
+    [12, [...first8, [null, '⑨'], [null, '⑩'], [null, '⑪'], [9, '⑨']]],
+  ]) {
+    const tabs = tabsOfWindow(1, count);
+    const browser = loadBackground(tabs, { settings: { markEveryTab: true, keepLastTabMark: true } });
+    browser.fire('tabs.onMoved', 100, { windowId: 1 });
+    await browser.settle();
+    assert.deepEqual(lastSent(browser, tabs), expected, `${count} tabs`);
+  }
+});
+
+test('a missing or invalid option to keep the last-tab mark counts as off', async () => {
+  for (const keepLastTabMark of [undefined, null, false, 0, 1, 'true', 'false', {}, [true]]) {
+    const browser = loadBackground(windowTabs, { settings: { markEveryTab: true, keepLastTabMark } });
+    assert.deepEqual(
+      await browser.ask(windowTabs[9]), { position: 9, mark: '\u2063⑩\u2063 ' }, JSON.stringify(keepLastTabMark));
+  }
+});
+
+test('keeping the last-tab mark has no effect unless every tab is marked in a preset style', async () => {
+  const first8 = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n}`]);
+  const customFirst8 = CUSTOM_TEXTS.slice(0, 8).map((text, i) => [i + 1, text || null]);
+  for (const [settings, expected] of [
+    [{ markStyle: 'plain', markEveryTab: false }, [...first8, [null, null], [9, '9']]],
+    [
+      { markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: false },
+      [...customFirst8, [null, null], [9, 'last']],
+    ],
+    [
+      { markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: true },
+      [...customFirst8, [null, null], [9, 'last']],
+    ],
+  ]) {
+    const browser = loadBackground(windowTabs, { settings: { ...settings, keepLastTabMark: true } });
+    browser.fire('tabs.onMoved', 100, { windowId: 1 });
+    await browser.settle();
+    assert.deepEqual(lastSent(browser, windowTabs.slice(0, 10)), expected, JSON.stringify(settings));
+  }
+});
+
+test('changing the option to keep the last-tab mark re-marks every tab of every window', async () => {
+  const window1 = tabsOfWindow(1, 11);
+  const window2 = tabsOfWindow(2, 10);
+  const settings = { markStyle: 'bracketed', markEveryTab: true };
+  const browser = loadBackground([...window1, ...window2], { settings });
+  const first8 = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `[${n}]`]);
+
+  browser.save('keepLastTabMark', true);
+  await browser.settle();
+  assert.equal(browser.sent.length, 21);
+  assert.deepEqual(lastSent(browser, window1), [...first8, [null, '[9]'], [null, '[10]'], [9, '[9]']]);
+  assert.deepEqual(lastSent(browser, window2), [...first8, [null, '[9]'], [9, '[9]']]);
+
+  browser.save('keepLastTabMark', false);
+  await browser.settle();
+  assert.equal(browser.sent.length, 42);
+  assert.deepEqual(lastSent(browser, window1), [...first8, [null, '[9]'], [null, '[10]'], [9, '[11]']]);
+  assert.deepEqual(lastSent(browser, window2), [...first8, [null, '[9]'], [9, '[10]']]);
+});
+
+test('the kept last-tab mark goes to the last visible tab, just before a collapsed group at the end', async () => {
+  // The last two of 13 tabs are in a collapsed group.
+  const tabs = tabsOfWindow(1, 13).map((tab) => ({ ...tab, groupId: tab.index >= 11 ? 5 : -1 }));
+  const groups = [{ id: 5, windowId: 1, collapsed: true }];
+  const settings = { markStyle: 'plain', markEveryTab: true, keepLastTabMark: true };
+  const browser = loadBackground(tabs, { settings, groups });
+  const first10 = [
+    [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8'], [null, '9'], [null, '10'],
+  ];
+  browser.fire('tabs.onMoved', 100, { windowId: 1 });
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [...first10, [9, '9'], [null, null], [null, null]]);
+
+  browser.setCollapsed(5, false);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [...first10, [null, '11'], [null, '12'], [9, '9']]);
+});
+
 // Every new bookmark loses a leading mark, matching tab or not (issue #9):
 // synced, imported and hand-named bookmarks included.
 test('a new bookmark loses its mark', async () => {
