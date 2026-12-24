@@ -34,7 +34,7 @@
 body {
   width: 400px;
   margin: 0;
-  padding: 16px;
+  padding: 12px 16px;
   background: var(--surface);
   color: var(--text);
   font: 14px/20px system-ui, sans-serif;
@@ -57,7 +57,7 @@ h1 {
 #tabs {
   display: flex;
   gap: 4px;
-  margin: 8px 0 12px;
+  margin: 4px 0 8px;
   border-bottom: 1px solid var(--tab);
 }
 
@@ -122,7 +122,7 @@ a:focus-visible {
 }
 
 .intro {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -171,7 +171,7 @@ legend {
 }
 
 .style {
-  min-height: 32px;
+  min-height: 30px;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -246,9 +246,10 @@ legend {
   gap: 6px 8px;
 }
 
-/* A long list scrolls after three and a half rows, the cut one hinting at more. */
+/* A long list scrolls after two rows, so the popup itself never has to. */
 #list-fields {
-  max-height: 172px;
+  max-height: 110px;
+  padding-bottom: 1px;
   overflow-y: auto;
 }
 
@@ -365,6 +366,11 @@ legend {
   color: var(--muted);
   font-size: 12px;
   line-height: 16px;
+}
+
+/* Belongs to the option above it, so it starts where that option's text does. */
+#keep-last {
+  margin: 4px 0 0 24px;
 }
 
 #problem {

@@ -151,6 +151,13 @@
     return presetInUse(settings);
   }
 
+  // Whether the last tab keeps the mark for its shortcut position while every
+  // tab is marked. Only a preset does: the custom list has its own texts.
+  function keepsLastTabMark(settings) {
+    return settings?.keepLastTabMark === true && marksEveryTab(settings)
+      && markStyleInUse(settings).id !== CUSTOM_MARK_STYLE.id;
+  }
+
   // The nine texts the custom style has, or starts from if it was never saved:
   // those of the preset in use.
   function customStyleTexts(settings) {
@@ -185,14 +192,17 @@
 
   // What to tell each tab of a window, as a Map by tab id: its shortcut
   // position and the mark to show for it, each null for none. While every tab
-  // is marked the mark is for its tab number instead.
+  // is marked the mark is for its tab number instead, except on a last tab that
+  // keeps its shortcut position's mark.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
     const style = markStyleInUse(settings);
     const everyTab = marksEveryTab(settings);
+    const keepLast = keepsLastTabMark(settings);
     const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
     const placements = new Map();
     for (const [tabId, position] of shortcutPositionsByTabId(tabs, collapsedGroupIds)) {
-      const number = numbers.get(tabId);
+      // Tabs 1-8 have equal tab numbers and positions, so only the last changes.
+      const number = keepLast && position !== null ? position : numbers.get(tabId);
       const mark = everyTab
         ? markOfText(number && style.textFor(number))
         : markFor(style.texts, position);
@@ -538,7 +548,7 @@
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, customStyleTexts, customList,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, keepsLastTabMark, customStyleTexts, customList,
     cleanCustomText, markFor, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,

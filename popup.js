@@ -1,12 +1,12 @@
 // Toolbar popup (glue): shows the mark styles, saves the one picked, the custom
-// style's nine texts and its custom list, and whether every tab is marked, and
-// switches between the Marks and About tabs. It never messages browser tabs:
+// style's nine texts and its custom list, and the options for marking every tab,
+// and switches between the Marks and About tabs. It never messages browser tabs:
 // the background reacts to the saved settings changing.
 'use strict';
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleInUse, marksEveryTab, customStyleTexts, customList, cleanCustomText,
+  markStyleInUse, marksEveryTab, keepsLastTabMark, customStyleTexts, customList, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
@@ -17,6 +17,8 @@ const listFields = document.getElementById('list-fields');
 const addTab = document.getElementById('add-tab');
 const everyTabHint = document.getElementById('every-tab-hint');
 const everyTabBox = document.getElementById('mark-every-tab');
+const keepLast = document.getElementById('keep-last');
+const keepLastBox = document.getElementById('keep-last-tab-mark');
 const problem = document.getElementById('problem');
 
 document.getElementById('limit').textContent =
@@ -35,9 +37,10 @@ function exampleTab(text) {
 let settings = null;
 
 // The second example of each style: the last tab, or a tab with a two-digit
-// number while every tab is marked.
+// number while tabs are counted straight through.
 const EXAMPLE_TAB_NUMBER = 12;
-const secondExampleName = () => (marksEveryTab(settings) ? `${EXAMPLE_TAB_NUMBER}th tab` : 'Last tab');
+const countsStraightThrough = () => marksEveryTab(settings) && !keepsLastTabMark(settings);
+const secondExampleName = () => (countsStraightThrough() ? `${EXAMPLE_TAB_NUMBER}th tab` : 'Last tab');
 
 // One row: a radio button named after the style and described by its examples.
 function styleRow({ id, name }) {
@@ -77,18 +80,19 @@ function showExamples(row, texts) {
 }
 
 function showPresetExamples() {
-  const every = marksEveryTab(settings);
+  const straight = countsStraightThrough();
   document.getElementById('second-example').textContent =
-    every ? secondExampleName() : `${secondExampleName()} (${LAST_TAB_POSITION})`;
+    straight ? secondExampleName() : `${secondExampleName()} (${LAST_TAB_POSITION})`;
   PRESET_MARK_STYLES.forEach(({ textFor }, i) => {
-    showExamples(styles.children[i], [textFor(1), textFor(every ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION)]);
+    showExamples(styles.children[i], [textFor(1), textFor(straight ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION)]);
   });
 }
 
 // The nine texts or the custom list: texts are those of the one in use, or null
 // for none yet. A list may have no text for the example tab.
 function showCustomExamples(texts) {
-  showExamples(customRow, texts && [texts[0], marksEveryTab(settings) ? texts[EXAMPLE_TAB_NUMBER - 1] : texts.at(-1)]);
+  const second = countsStraightThrough() ? EXAMPLE_TAB_NUMBER : LAST_TAB_POSITION;
+  showExamples(customRow, texts && [texts[0], texts[second - 1]]);
 }
 
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
@@ -146,8 +150,7 @@ function addListField() {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
-    remove.title = `Remove tab ${number}`;
-    remove.setAttribute('aria-label', remove.title);
+    remove.setAttribute('aria-label', `Remove tab ${number}`);
     item.append(remove);
   }
   listFields.append(item);
@@ -182,8 +185,10 @@ function showSettings() {
   list.hidden = !everyTab;
   everyTabBox.checked = everyTab;
   everyTabHint.textContent = isCustom
-    ? 'Lets you write a text for any tab, including tabs without a shortcut.'
-    : 'Counts straight through to the last tab, including tabs without a shortcut.';
+    ? 'Uses a list of your own texts, one for each tab you add.'
+    : 'Numbers every tab, including tabs without a shortcut.';
+  keepLast.hidden = !everyTab || isCustom;
+  keepLastBox.checked = keepsLastTabMark(settings);
   showPresetExamples();
   if (!isCustom && settings?.customTexts === undefined) return;
   nineTexts.saved().forEach((text, i) => { nineTexts.inputs[i].value = text; });
@@ -233,6 +238,7 @@ async function choose(changes) {
 
 styles.addEventListener('change', ({ target }) => choose({ markStyle: target.value }));
 everyTabBox.addEventListener('change', () => choose({ markEveryTab: everyTabBox.checked }));
+keepLastBox.addEventListener('change', () => choose({ keepLastTabMark: keepLastBox.checked }));
 
 custom.addEventListener('focusin', ({ target }) => {
   const set = setOfField(target);
