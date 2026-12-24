@@ -35,7 +35,8 @@ function exampleTab(text) {
   return tab;
 }
 
-// The settings as last read or saved, or null until they have been read.
+// The settings as last read, with any changes being saved, or null until they
+// have been read.
 let settings = null;
 
 // The tabs whose texts are each style's two examples: the first, and the last
@@ -264,38 +265,41 @@ function showSettings() {
   showPreview();
 }
 
-// Saves changed settings in one write. `writing` ends when the last write does.
-let writing = Promise.resolve();
-
-function write(changes) {
-  writing = save(changes);
-  return writing;
-}
-
+// Saves changed settings in one write, and says whether that worked. The write
+// starts at once, since the popup may close at any moment, and `settings` has the
+// changes at once, so a choice made before it ends builds on them. If it fails,
+// they are read again.
 async function save(changes) {
   problem.textContent = '';
+  if (settings) settings = { ...settings, ...changes };
   try {
     await chrome.storage.local.set(changes);
-    if (settings) settings = { ...settings, ...changes };
+    return true;
   } catch {
+    settings = await chrome.storage.local.get().catch(() => settings);
     problem.textContent = 'Your choice could not be saved. Try again.';
+    return false;
   }
 }
 
-// Saves a new style or option. When that brings up the custom style's nine texts
-// or its list for the first time, what they start with is saved too, so a later
-// change to the one never changes the other.
-async function choose(changes) {
-  // Leaving a field may have just saved its text, which the list can start from.
-  await writing;
-  // If the settings cannot be read, saved custom texts must not be replaced.
-  await readSettings().catch(() => {});
+// What the custom style starts with, to save along with a choice that brings up
+// its nine texts or its list for the first time, so a later change to the one
+// never changes the other.
+function customStart(changes) {
   const chosen = { ...settings, ...changes };
-  if (settings && chosen.markStyle === CUSTOM_MARK_STYLE.id) {
-    changes.customTexts = customStyleTexts(settings);
-    if (marksEveryTab(chosen)) changes.customList = customList(settings);
-  }
-  await write(changes);
+  // If the settings cannot be read, saved custom texts must not be replaced.
+  if (!settings || chosen.markStyle !== CUSTOM_MARK_STYLE.id) return {};
+  const customTexts = customStyleTexts(settings);
+  return marksEveryTab(chosen) ? { customTexts, customList: customList(settings) } : { customTexts };
+}
+
+// Saves a new style or option. Leaving a field has already put its text in
+// `settings`, so the list can start from it.
+async function choose(changes) {
+  if (!settings) await readSettings().catch(() => {});
+  const saving = save({ ...changes, ...customStart(changes) });
+  if (settings) showSettings();
+  if (await saving && settings) return;
   await readSettings().catch(() => {});
   showSettings();
 }
@@ -353,7 +357,7 @@ custom.addEventListener('compositionend', ({ target }) => report(setOfField(targ
 function applyTexts({ target }) {
   const set = setOfField(target);
   if (!set) return; // a button
-  if (hasUnappliedTexts(set)) write(typedChange(set));
+  if (hasUnappliedTexts(set)) save(typedChange(set));
   const clean = cleanCustomText(target.value);
   if (target.value !== clean) target.value = clean;
 }
@@ -368,7 +372,7 @@ custom.addEventListener('keydown', (event) => {
 // reported too, or closing the popup would save an earlier report over it.
 function listFieldsChanged(focusOn) {
   report(listTexts);
-  write(typedChange(listTexts));
+  save(typedChange(listTexts));
   showPreview();
   focusOn.focus();
 }
