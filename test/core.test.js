@@ -357,3 +357,21 @@ test('the custom style keeps its saved texts whichever style is in use', () => {
     assert.deepEqual(core.customStyleTexts({ markStyle, customTexts: OWN_TEXTS }), OWN_TEXTS);
   }
 });
+
+test('the custom list starts as one text for tab 1, the first of the nine', () => {
+  assert.deepEqual(core.customList({ markStyle: 'custom', customTexts: OWN_TEXTS }), { texts: ['one'] });
+  assert.deepEqual(core.customList({ markStyle: 'plain', customTexts: OWN_TEXTS }), { texts: ['one'] });
+  assert.deepEqual(core.customList({ customTexts: ['', ...OWN_TEXTS.slice(1)] }), { texts: [''] });
+});
+
+test('the custom list starts from the preset in use when the custom style was never saved', () => {
+  assert.deepEqual(core.customList({ markStyle: 'bracketed', markEveryTab: true }), { texts: ['[1]'] });
+  assert.deepEqual(core.customList({}), { texts: ['①'] });
+  assert.deepEqual(core.customList(undefined), { texts: ['①'] });
+});
+
+test('a saved custom list can have any length, and its texts are cleaned when read', () => {
+  const texts = [' one\u2063 ', '  ', 'abcdefghijk', 'a \t b'];
+  assert.deepEqual(core.customList({ customList: { texts } }), { texts: ['one', '', 'abcdefghij', 'a b'] });
+  assert.equal(core.customList({ customList: { texts: Array(200).fill('x') } }).texts.length, 200);
+});

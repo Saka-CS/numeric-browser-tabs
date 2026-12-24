@@ -1,17 +1,21 @@
 // Toolbar popup (glue): shows the mark styles, saves the one picked, the custom
-// style's texts and whether every tab is marked, and switches between the Marks and About tabs. It never
-// messages browser tabs: the background reacts to the saved settings changing.
+// style's nine texts and its custom list, and whether every tab is marked, and
+// switches between the Marks and About tabs. It never messages browser tabs:
+// the background reacts to the saved settings changing.
 'use strict';
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleInUse, marksEveryTab, customStyleTexts, cleanCustomText,
+  markStyleInUse, marksEveryTab, customStyleTexts, customList, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
 const custom = document.getElementById('custom');
 const fields = document.getElementById('fields');
-const everyTab = document.getElementById('every-tab');
+const list = document.getElementById('list');
+const listFields = document.getElementById('list-fields');
+const addTab = document.getElementById('add-tab');
+const everyTabHint = document.getElementById('every-tab-hint');
 const everyTabBox = document.getElementById('mark-every-tab');
 const problem = document.getElementById('problem');
 
@@ -81,10 +85,10 @@ function showPresetExamples() {
   });
 }
 
-// The custom style only has texts for shortcut positions, so it gives the 12th
-// tab none.
+// The nine texts or the custom list: texts are those of the one in use, or null
+// for none yet. A list may have no text for the example tab.
 function showCustomExamples(texts) {
-  showExamples(customRow, texts && [texts[0], marksEveryTab(settings) ? '' : texts.at(-1)]);
+  showExamples(customRow, texts && [texts[0], marksEveryTab(settings) ? texts[EXAMPLE_TAB_NUMBER - 1] : texts.at(-1)]);
 }
 
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
@@ -92,28 +96,75 @@ const customRow = styles.lastElementChild;
 showPresetExamples();
 showCustomExamples(null);
 
-// The custom style's fields, one for each shortcut position.
-const inputs = Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
-  const position = i + 1;
+// A labelled text field.
+function textField(name) {
   const input = document.createElement('input');
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-describedby', 'limit');
   const label = document.createElement('label');
-  label.append(position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), input);
-  fields.append(label);
-  return input;
-});
+  label.append(name, input);
+  return { input, label };
+}
 
-const typedTexts = () => inputs.map((input) => cleanCustomText(input.value));
+// The custom style's two sets of texts, each with its fields in order, the
+// field to preview (the one last used), its texts as saved, and the setting that
+// saves given texts. They never touch each other's setting.
+const nineTexts = {
+  inputs: Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
+    const position = i + 1;
+    const { input, label } = textField(position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position));
+    fields.append(label);
+    return input;
+  }),
+  previewed: 0,
+  previewLabel: (number) => `Preview of ${number}`,
+  saved: () => customStyleTexts(settings),
+  setting: (customTexts) => ({ customTexts }),
+};
+const listTexts = {
+  inputs: [],
+  previewed: 0,
+  previewLabel: (number) => `Preview of tab ${number}`,
+  saved: () => customList(settings).texts,
+  setting: (texts) => ({ customList: { texts } }),
+};
+
+const typedTexts = (set) => set.inputs.map((input) => cleanCustomText(input.value));
+const setInUse = () => (marksEveryTab(settings) ? listTexts : nineTexts);
+const setOfField = (field) => [nineTexts, listTexts].find(({ inputs }) => inputs.includes(field));
+
+// Adds the list's field for the next tab number. Every field but the first has
+// a remove button, which the style sheet shows on the last one only.
+function addListField() {
+  const number = listTexts.inputs.length + 1;
+  const { input, label } = textField(`Tab ${number}`);
+  const item = document.createElement('div');
+  item.append(label);
+  if (number > 1) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.title = `Remove tab ${number}`;
+    remove.setAttribute('aria-label', remove.title);
+    item.append(remove);
+  }
+  listFields.append(item);
+  listTexts.inputs.push(input);
+}
+
+function removeLastListField() {
+  listTexts.inputs.pop();
+  listFields.lastElementChild.remove();
+}
 
 // Shows how a tab will look with the text in the field last used.
-let previewed = 0;
 function showPreview() {
-  const texts = typedTexts();
-  document.getElementById('preview-label').textContent = `Preview of ${previewed + 1}`;
-  document.getElementById('preview').textContent = exampleTitle(texts[previewed]);
+  const set = setInUse();
+  const texts = typedTexts(set);
+  document.getElementById('preview-label').textContent = set.previewLabel(set.previewed + 1);
+  document.getElementById('preview').textContent = exampleTitle(texts[set.previewed]);
   showCustomExamples(texts);
 }
 
@@ -123,18 +174,36 @@ async function readSettings() {
 
 function showSettings() {
   const { id } = markStyleInUse(settings);
+  const isCustom = id === CUSTOM_MARK_STYLE.id;
+  const everyTab = marksEveryTab(settings);
   for (const radio of styles.querySelectorAll('input')) radio.checked = radio.value === id;
-  custom.hidden = id !== CUSTOM_MARK_STYLE.id;
-  everyTab.hidden = !custom.hidden;
-  everyTabBox.checked = marksEveryTab(settings);
+  custom.hidden = !isCustom;
+  fields.hidden = everyTab;
+  list.hidden = !everyTab;
+  everyTabBox.checked = everyTab;
+  everyTabHint.textContent = isCustom
+    ? 'Lets you write a text for any tab, including tabs without a shortcut.'
+    : 'Counts straight through to the last tab, including tabs without a shortcut.';
   showPresetExamples();
-  if (settings?.customTexts === undefined) return;
-  customStyleTexts(settings).forEach((text, i) => { inputs[i].value = text; });
+  if (!isCustom && settings?.customTexts === undefined) return;
+  nineTexts.saved().forEach((text, i) => { nineTexts.inputs[i].value = text; });
+  const texts = listTexts.saved();
+  while (listTexts.inputs.length < texts.length) addListField();
+  while (listTexts.inputs.length > texts.length) removeLastListField();
+  texts.forEach((text, i) => { listTexts.inputs[i].value = text; });
+  listTexts.previewed = Math.min(listTexts.previewed, texts.length - 1);
   showPreview();
 }
 
-// Saves changed settings in one write.
-async function write(changes) {
+// Saves changed settings in one write. `writing` ends when the last write does.
+let writing = Promise.resolve();
+
+function write(changes) {
+  writing = save(changes);
+  return writing;
+}
+
+async function save(changes) {
   problem.textContent = '';
   try {
     await chrome.storage.local.set(changes);
@@ -144,71 +213,105 @@ async function write(changes) {
   }
 }
 
-styles.addEventListener('change', async ({ target }) => {
-  const changes = { markStyle: target.value };
-  if (target.value === CUSTOM_MARK_STYLE.id) {
-    // If the settings cannot be read, saved custom texts must not be replaced.
-    await readSettings().catch(() => {});
-    if (settings) changes.customTexts = customStyleTexts(settings);
+// Saves a new style or option. When that brings up the custom style's nine texts
+// or its list for the first time, what they start with is saved too, so a later
+// change to the one never changes the other.
+async function choose(changes) {
+  // Leaving a field may have just saved its text, which the list can start from.
+  await writing;
+  // If the settings cannot be read, saved custom texts must not be replaced.
+  await readSettings().catch(() => {});
+  const chosen = { ...settings, ...changes };
+  if (settings && chosen.markStyle === CUSTOM_MARK_STYLE.id) {
+    changes.customTexts = customStyleTexts(settings);
+    if (marksEveryTab(chosen)) changes.customList = customList(settings);
   }
   await write(changes);
   await readSettings().catch(() => {});
   showSettings();
-});
+}
 
-everyTabBox.addEventListener('change', async () => {
-  await write({ markEveryTab: everyTabBox.checked });
-  await readSettings().catch(() => {});
-  showSettings();
-});
+styles.addEventListener('change', ({ target }) => choose({ markStyle: target.value }));
+everyTabBox.addEventListener('change', () => choose({ markEveryTab: everyTabBox.checked }));
 
-fields.addEventListener('focusin', ({ target }) => {
-  previewed = inputs.indexOf(target);
+custom.addEventListener('focusin', ({ target }) => {
+  const set = setOfField(target);
+  if (!set) return;
+  set.previewed = set.inputs.indexOf(target);
   showPreview();
 });
 
 // Half-typed text only goes to the background, which saves it if the popup
-// closes before it is applied here. An idle background is stopped by the
-// browser, ending the connection, so a new one repeats the last report while
-// something is still unapplied. Text an input method is still composing is not
-// reported.
+// closes before it is applied here. A report is the setting as it is to be
+// saved, so it says which set of texts it is for. An idle background is stopped
+// by the browser, ending the connection, so a new one repeats the last report
+// while something is still unapplied. Text an input method is still composing is
+// not reported.
 let port = null;
 let reported = null;
 
-function report(customTexts) {
-  reported = customTexts;
+function report(set) {
+  reported = { set, change: set.setting(typedTexts(set)) };
+  sendReport();
+}
+
+function sendReport() {
   if (!port) {
     port = chrome.runtime.connect({ name: 'popup' });
     port.onDisconnect.addListener(() => {
       port = null;
-      if (hasUnappliedTexts()) report(reported);
+      if (hasUnappliedTexts(reported.set)) sendReport();
     });
   }
-  port.postMessage({ customTexts });
+  port.postMessage(reported.change);
 }
 
-const hasUnappliedTexts = () => typedTexts().some((text, i) => text !== settings.customTexts[i]);
+function hasUnappliedTexts(set) {
+  const saved = set.saved();
+  const typed = typedTexts(set);
+  return typed.length !== saved.length || typed.some((text, i) => text !== saved[i]);
+}
 
-fields.addEventListener('input', (event) => {
+custom.addEventListener('input', (event) => {
   showPreview();
-  if (!event.isComposing) report(typedTexts());
+  if (!event.isComposing) report(setOfField(event.target));
 });
 // The input event that commits a composition still counts as composing.
-fields.addEventListener('compositionend', () => report(typedTexts()));
+custom.addEventListener('compositionend', ({ target }) => report(setOfField(target)));
 
 // Applies the typed texts, on Enter or on leaving a field. A field is only
 // tidied now, never while typing, so an input method composing a character is
 // not disturbed.
 function applyTexts({ target }) {
-  if (hasUnappliedTexts()) write({ customTexts: typedTexts() });
+  const set = setOfField(target);
+  if (!set) return; // a button
+  if (hasUnappliedTexts(set)) write(set.setting(typedTexts(set)));
   const clean = cleanCustomText(target.value);
   if (target.value !== clean) target.value = clean;
 }
 
-fields.addEventListener('focusout', applyTexts);
-fields.addEventListener('keydown', (event) => {
+custom.addEventListener('focusout', applyTexts);
+custom.addEventListener('keydown', (event) => {
   // While composing, Enter belongs to the input method.
   if (event.key === 'Enter' && !event.isComposing) applyTexts(event);
+});
+
+// Saves the list after a field was added or removed, and moves to the last one.
+// It is reported too, or closing the popup would save an earlier report over it.
+function listLengthChanged() {
+  report(listTexts);
+  write(listTexts.setting(typedTexts(listTexts)));
+  listTexts.inputs.at(-1).focus();
+}
+
+addTab.addEventListener('click', () => {
+  addListField();
+  listLengthChanged();
+});
+listFields.addEventListener('click', ({ target }) => {
+  if (!target.closest('button')) return;
+  removeLastListField();
+  listLengthChanged();
 });
 
 readSettings().catch(() => {}).then(showSettings);

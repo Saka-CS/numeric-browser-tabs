@@ -21,14 +21,18 @@
         <div class="columns" aria-hidden="true"><span>First tab</span><span id="second-example"></span></div>
         <div id="styles"></div>
       </fieldset>
-      <div id="custom" role="group" aria-label="Custom text for each position" hidden>
-        <div id="fields"></div>
+      <div id="custom" hidden>
+        <div id="fields" role="group" aria-label="Custom text for each position"></div>
+        <div id="list" role="group" aria-label="Custom text for each tab" aria-describedby="list-note" hidden>
+          <div id="list-fields"></div>
+          <div class="add"><button type="button" id="add-tab">Add tab</button><span id="list-note">Tabs you don't add get no mark.</span></div>
+        </div>
         <p id="limit"></p>
         <p class="preview"><span id="preview-label"></span><span id="preview" class="tab"></span></p>
       </div>
-      <div id="every-tab" class="option">
+      <div class="option">
         <label><input type="checkbox" id="mark-every-tab" aria-describedby="every-tab-hint">Mark every tab</label>
-        <p id="every-tab-hint">Counts straight through to the last tab, including tabs without a shortcut.</p>
+        <p id="every-tab-hint"></p>
       </div>
       <p id="problem" role="status"></p>
     </section>

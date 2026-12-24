@@ -114,37 +114,56 @@
     return NOTHING_VISIBLE.test(cut) ? '' : cut;
   }
 
+  const isListOfTexts = (texts) => Array.isArray(texts) && texts.every((text) => typeof text === 'string');
+
   // The nine saved custom texts, or null when missing or invalid.
   function savedCustomTexts(settings) {
     const texts = settings?.customTexts;
-    const valid = Array.isArray(texts) && texts.length === LAST_TAB_POSITION
-      && texts.every((text) => typeof text === 'string');
+    const valid = isListOfTexts(texts) && texts.length === LAST_TAB_POSITION;
     return valid ? texts.map(cleanCustomText) : null;
   }
 
-  // The mark style to use for the saved settings, as read from storage:
-  // { markStyle: id, customTexts: the custom style's nine texts }. Missing or
-  // invalid settings give the default.
-  function markStyleInUse(settings) {
-    if (settings?.markStyle === CUSTOM_MARK_STYLE.id) {
-      const texts = savedCustomTexts(settings);
-      if (texts) return { ...CUSTOM_MARK_STYLE, texts };
-    }
+  // Whether tabs are marked by their tab number rather than only those with a
+  // shortcut position.
+  function marksEveryTab(settings) {
+    return settings?.markEveryTab === true;
+  }
+
+  function presetInUse(settings) {
     return PRESET_MARK_STYLES.find((style) => style.id === settings?.markStyle)
       ?? PRESET_MARK_STYLES[0];
   }
 
-  // Whether tabs are marked by their tab number rather than only those with a
-  // shortcut position: the saved markEveryTab is true and a preset is in use.
-  // The custom style has no texts for tab numbers.
-  function marksEveryTab(settings) {
-    return settings?.markEveryTab === true && markStyleInUse(settings).id !== CUSTOM_MARK_STYLE.id;
+  // The mark style to use for the saved settings, as read from storage:
+  // { markStyle: id, markEveryTab: boolean, customTexts: the custom style's nine
+  // texts, customList: its custom list }. Missing or invalid settings give the
+  // default. While every tab is marked, a style's textFor gives its text for
+  // any tab number; otherwise its texts are those for the shortcut positions.
+  function markStyleInUse(settings) {
+    if (settings?.markStyle === CUSTOM_MARK_STYLE.id) {
+      if (marksEveryTab(settings)) {
+        const { texts } = customList(settings);
+        return { ...CUSTOM_MARK_STYLE, textFor: (number) => texts[number - 1] };
+      }
+      const texts = savedCustomTexts(settings);
+      if (texts) return { ...CUSTOM_MARK_STYLE, texts };
+    }
+    return presetInUse(settings);
   }
 
-  // The texts the custom style has, or starts from if it was never saved: those
-  // of the preset in use.
+  // The nine texts the custom style has, or starts from if it was never saved:
+  // those of the preset in use.
   function customStyleTexts(settings) {
-    return savedCustomTexts(settings) ?? markStyleInUse(settings).texts;
+    return savedCustomTexts(settings) ?? presetInUse(settings).texts;
+  }
+
+  // The custom list, in the shape it is saved in: { texts: one for each tab
+  // number from 1 }. A missing or invalid one gives the list it starts as: a
+  // text for tab 1 only, the first of the nine.
+  function customList(settings) {
+    const texts = settings?.customList?.texts;
+    if (isListOfTexts(texts) && texts.length > 0) return { texts: texts.map(cleanCustomText) };
+    return { texts: customStyleTexts(settings).slice(0, 1) };
   }
 
   // A leading mark: a signed text of any kind, or the unsigned superscript
@@ -519,7 +538,7 @@
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, customStyleTexts,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, customStyleTexts, customList,
     cleanCustomText, markFor, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,

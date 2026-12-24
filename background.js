@@ -120,12 +120,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Closing the popup applies custom text still being typed, as leaving its field
 // does. A closing popup may be gone before its own save gets out, so it reports
 // what is typed over a connection, and the last report is saved when that ends.
+// A report is the one setting being edited, as it is to be saved: either
+// { customTexts } or { customList }.
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'popup') return;
-  let customTexts = null;
-  port.onMessage.addListener((message) => { customTexts = message.customTexts; });
+  let typed = null;
+  port.onMessage.addListener((message) => { typed = message; });
   port.onDisconnect.addListener(() => {
-    if (customTexts) return chrome.storage.local.set({ customTexts }).catch(() => {});
+    if (typed) return chrome.storage.local.set(typed).catch(() => {});
   });
 });
 

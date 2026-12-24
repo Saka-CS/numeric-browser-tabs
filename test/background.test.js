@@ -102,7 +102,10 @@ function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
     // The popup saving a setting: storage changes, then says so.
     save: (key, newValue) => saveAll({ [key]: newValue }),
     saveAll,
-    // The popup opening its connection. type() reports the texts in its fields,
+    // Everything the extension's local storage holds.
+    saved: () => plain(settings),
+    // The popup opening its connection. type() reports the nine texts in its
+    // fields and typeList() the custom list,
     // and close() is the popup going away, however it is dismissed.
     openPopup() {
       const on = { message: [], disconnect: [] };
@@ -113,6 +116,7 @@ function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
       });
       return {
         type: (customTexts) => on.message.forEach((fn) => running.push(Promise.resolve(fn({ customTexts })))),
+        typeList: (texts) => on.message.forEach((fn) => running.push(Promise.resolve(fn({ customList: { texts } })))),
         close: () => on.disconnect.forEach((fn) => running.push(Promise.resolve(fn()))),
       };
     },
@@ -304,15 +308,99 @@ test('marking every tab gives each visible tab its tab number, the last included
   }
 });
 
-test('with every tab marked, the custom style marks tabs as it does without', async () => {
-  const settings = { markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: true };
-  const browser = loadBackground(windowTabs, { settings });
-  browser.fire('tabs.onMoved', 100, { windowId: 1 });
+test('with every tab marked, the custom style gives each tab its text in the custom list, and none if blank or not added', async () => {
+  const settings = {
+    markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: true,
+    customList: { texts: ['a', 'b', '', 'd', 'e', 'f', 'g', 'h', 'i', '', 'k'] },
+  };
+  const first8 = [[1, 'a'], [2, 'b'], [3, null], [4, 'd'], [5, 'e'], [6, 'f'], [7, 'g'], [8, 'h']];
+  for (const [count, expected] of [
+    [2, first8.slice(0, 2)],
+    [9, [...first8, [9, 'i']]],
+    [11, [...first8, [null, 'i'], [null, null], [9, 'k']]],
+    [13, [...first8, [null, 'i'], [null, null], [null, 'k'], [null, null], [9, null]]],
+  ]) {
+    const tabs = tabsOfWindow(1, count);
+    const browser = loadBackground(tabs, { settings });
+    browser.fire('tabs.onMoved', 100, { windowId: 1 });
+    await browser.settle();
+    assert.deepEqual(lastSent(browser, tabs), expected, `${count} tabs`);
+  }
+});
+
+test('a missing or invalid custom list counts as the starting list: the first of the nine texts, for tab 1', async () => {
+  for (const customList of [undefined, null, 'one', [], ['a', 'b'], {}, { texts: 'one' }, { texts: [] },
+    { texts: ['a', null] }, { texts: ['a', 2] }]) {
+    for (const [customTexts, first] of [[CUSTOM_TEXTS, 'one'], [undefined, '①'], [['bad'], '①']]) {
+      const settings = { markStyle: 'custom', customTexts, markEveryTab: true, customList };
+      const browser = loadBackground(windowTabs, { settings });
+      const label = JSON.stringify({ customList, customTexts });
+      assert.deepEqual(await browser.ask(windowTabs[0]), { position: 1, mark: signed(first) }, label);
+      assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: null }, label);
+      assert.deepEqual(await browser.ask(windowTabs[9]), { position: 9, mark: null }, label);
+    }
+  }
+});
+
+const LIST_SETTINGS = {
+  markStyle: 'custom', customTexts: CUSTOM_TEXTS, markEveryTab: true, customList: { texts: ['a', 'b'] },
+};
+
+test('changing the custom list re-marks every tab of every window, leaving hidden tabs out', async () => {
+  // Tab 2 of window 1 is in a collapsed group.
+  const window1 = tabsOfWindow(1, 4).map((tab) => ({ ...tab, groupId: tab.index === 1 ? 5 : -1 }));
+  const window2 = tabsOfWindow(2, 2);
+  const browser = loadBackground([...window1, ...window2], {
+    settings: LIST_SETTINGS, groups: [{ id: 5, windowId: 1, collapsed: true }],
+  });
+  browser.save('customList', { texts: ['x', '', 'z'] });
   await browser.settle();
-  assert.deepEqual(lastSent(browser, windowTabs.slice(0, 10)), [
-    [1, 'one'], [2, null], [3, '🔥'], [4, '🔥'], [5, 'a b'], [6, '6'], [7, '[7]'], [8, '👩‍💻'],
-    [null, null], [9, 'last'],
-  ]);
+  assert.equal(browser.sent.length, 6);
+  assert.deepEqual(lastSent(browser, window1), [[1, 'x'], [null, null], [2, null], [3, 'z']]);
+  assert.deepEqual(lastSent(browser, window2), [[1, 'x'], [2, null]]);
+});
+
+test('switching the option or the style brings back the nine texts and the list unchanged', async () => {
+  const tabs = tabsOfWindow(1, 3);
+  const browser = loadBackground(tabs, { settings: LIST_SETTINGS });
+  for (const [key, value, expected] of [
+    ['markEveryTab', false, [[1, 'one'], [2, null], [3, '🔥']]],
+    ['markEveryTab', true, [[1, 'a'], [2, 'b'], [3, null]]],
+    ['markStyle', 'plain', [[1, '1'], [2, '2'], [3, '3']]],
+    ['markStyle', 'custom', [[1, 'a'], [2, 'b'], [3, null]]],
+  ]) {
+    browser.save(key, value);
+    await browser.settle();
+    assert.deepEqual(lastSent(browser, tabs), expected, `${key} ${value}`);
+  }
+});
+
+test('list text still being typed is saved when the popup closes, and the nine texts stay as they were', async () => {
+  const tabs = tabsOfWindow(1, 3);
+  const browser = loadBackground(tabs, { settings: LIST_SETTINGS });
+  const popup = browser.openPopup();
+  popup.typeList(['a', 'n']);
+  popup.typeList(['a', 'new']);
+  await browser.settle();
+  assert.deepEqual(browser.sent, [], 'half-typed text is held back');
+
+  popup.close();
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [[1, 'a'], [2, 'new'], [3, null]]);
+  assert.deepEqual(browser.saved(), { ...LIST_SETTINGS, customList: { texts: ['a', 'new'] } });
+});
+
+test('one of the nine texts still being typed is saved when the popup closes, and the list stays as it was', async () => {
+  const settings = { ...LIST_SETTINGS, markEveryTab: false };
+  const tabs = tabsOfWindow(1, 2);
+  const browser = loadBackground(tabs, { settings });
+  const popup = browser.openPopup();
+  const customTexts = ['new', ...CUSTOM_TEXTS.slice(1)];
+  popup.type(customTexts);
+  popup.close();
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, tabs), [[1, 'new'], [2, null]]);
+  assert.deepEqual(browser.saved(), { ...settings, customTexts });
 });
 
 test('a missing or invalid option to mark every tab counts as off', async () => {

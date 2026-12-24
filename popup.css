@@ -223,8 +223,12 @@ legend {
   color: var(--muted);
 }
 
-/* The custom style's nine texts, continuing the chosen row above. A popup is at
-   most 600px high, so the fields sit three to a row. */
+[hidden] {
+  display: none !important;
+}
+
+/* The custom style's nine texts or its list, continuing the chosen row above. A
+   popup is at most 600px high, so the fields sit three to a row. */
 #custom {
   padding: 4px 8px 10px;
   border-radius: 0 0 8px 8px;
@@ -235,19 +239,71 @@ legend {
   border-radius: 8px 8px 0 0;
 }
 
-#fields {
+#fields,
+#list-fields {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px 8px;
 }
 
-#fields label {
+/* A long list scrolls after three and a half rows, the cut one hinting at more. */
+#list-fields {
+  max-height: 172px;
+  overflow-y: auto;
+}
+
+#list-fields > div {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+}
+
+#list-fields label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Only the highest-numbered field can be removed. */
+#list-fields > :not(:last-child) button {
+  display: none;
+}
+
+#list button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+#list button:hover {
+  background: var(--chosen-tab);
+}
+
+#list-fields button {
+  width: 28px;
+  padding: 0;
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#custom label {
   color: var(--muted);
   font-size: 12px;
   line-height: 16px;
 }
 
-#fields input {
+#custom input {
   display: block;
   width: 100%;
   height: 28px;
@@ -260,7 +316,8 @@ legend {
   font-size: 14px;
 }
 
-#fields input:focus-visible {
+#custom input:focus-visible,
+#list button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
