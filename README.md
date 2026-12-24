@@ -37,8 +37,9 @@ custom style is kept while you use another one.
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
-The popup's **About** tab says what data is used and shows the version, with
-links to the [privacy policy](PRIVACY.md) and the issue tracker.
+The popup's **About** tab says what data is used and shows the license and
+version, with links to the [privacy policy](PRIVACY.md), the issue tracker, the
+license and the source code.
 
 ## Load it unpacked
 
@@ -95,3 +96,15 @@ script and core against a fake page and browser. The popup is checked by hand.
 - `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling
   and messages to tabs against a fake browser, and automated page-seam tests for `content.js`
   against a fake page and browser.
+
+## License
+
+Copyright (C) 2026 Saka404 ([Saka-CS](https://github.com/Saka-CS)).
+
+Numeric Browser Tabs is free software: you can redistribute it and/or modify it
+under the terms of the [GNU General Public License](LICENSE), version 3 or (at
+your option) any later version. It comes with no warranty.
+
+The license covers everything in this repository, icons and docs included, and
+every commit in its history. Copies made before the license was added carry no
+license file; Saka404 grants the same license for their own work in those too.
