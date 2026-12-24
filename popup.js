@@ -1,5 +1,6 @@
-// Toolbar popup (glue): shows the mark styles and saves the one picked. It
-// never messages tabs: the background reacts to the saved setting changing.
+// Toolbar popup (glue): shows the mark styles and saves the one picked, and
+// switches between the Marks and About tabs. It never messages browser tabs:
+// the background reacts to the saved setting changing.
 'use strict';
 
 const { PRESET_MARK_STYLES, markStyleInUse } = globalThis.NumericTabsCore;
@@ -49,3 +50,38 @@ styles.addEventListener('change', async (event) => {
   }
 });
 showStyleInUse();
+
+// Marks and About tabs, following the ARIA tabs pattern: one Tab stop, and the
+// arrow keys, Home and End move between tabs and show the one they land on.
+const tabList = document.getElementById('tabs');
+const tabButtons = [...tabList.children];
+
+function showSection(chosen) {
+  for (const button of tabButtons) {
+    const isChosen = button === chosen;
+    button.setAttribute('aria-selected', String(isChosen));
+    button.tabIndex = isChosen ? 0 : -1;
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !isChosen;
+  }
+}
+
+tabList.addEventListener('click', (event) => {
+  if (tabButtons.includes(event.target)) showSection(event.target);
+});
+tabList.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  const last = tabButtons.length - 1;
+  const at = tabButtons.indexOf(event.target);
+  const next = {
+    ArrowRight: at === last ? 0 : at + 1,
+    ArrowLeft: at === 0 ? last : at - 1,
+    Home: 0,
+    End: last,
+  }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  tabButtons[next].focus();
+  showSection(tabButtons[next]);
+});
+
+document.getElementById('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
