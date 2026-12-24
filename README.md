@@ -1,10 +1,11 @@
 # Numeric Browser Tabs
 
-A local Brave/Chromium extension that prepends each tab's title with the
-digit of its Ctrl+digit shortcut (`¹ GitHub`, `² Docs`, and `⁹` on
-the last tab of a window with 9 or more tabs). Each mark also carries invisible
-characters by which the extension recognises it. See `CONTEXT.md` for the
-vocabulary and `docs/adr/` for decisions.
+A local Brave/Chromium extension that puts a mark before each tab's title for
+the Ctrl+digit shortcut that selects it. By default the mark is the digit
+(`¹ GitHub`, `² Docs`, and `⁹` on the last tab of a window with 9 or more tabs);
+it can also be any text you choose. Each mark also carries invisible characters by
+which the extension recognises it. See `CONTEXT.md` for the vocabulary and
+`docs/adr/` for decisions.
 
 Plain JavaScript, Manifest V3, no build step, no dependencies.
 
@@ -69,19 +70,21 @@ script and core against a fake page and browser. The popup is checked by hand.
 
 ## Files
 
-- `core.js`: pure decisions (shortcut positions, marking, own titles, history
-  padding) and the unified `createTabTitle` module, which owns all title state,
-  timers, padding, hold and contest tracking and is the only title writer.
-  Loads as a classic content script, via `importScripts` in the service
-  worker, and via `require` in Node.
+- `core.js`: pure decisions (shortcut positions, the preset mark styles,
+  cleaning custom texts, marking, own titles, history padding) and the unified
+  `createTabTitle` module, which owns all title state, timers, padding, hold
+  and contest tracking and is the only title writer. Loads as a classic content
+  script, via `importScripts` in the service worker, and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" with
-  the position and the mark to show, and pushes both when tabs open, close, move or change windows; injects
-  the content script into already-open (non-sleeping) tabs on install,
+  the position and the mark to show, and pushes both when tabs open, close,
+  move or change windows, and to every tab when the saved mark style or custom
+  texts change; saves custom text still being typed when the popup closes;
+  injects the content script into already-open (non-sleeping) tabs on install,
   extension reload and browser start-up; strips the mark from every new
   bookmark (synced and imported ones too), and strips a signed mark from a
   renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
-  marked name back when it closes, edited or not). Renames to anything else,
-  a hand-typed `¹ Notes` included, are left alone.
+  marked name back when it closes, edited or not). Renames to anything else, a
+  hand-typed `¹ Notes` included, are left alone.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
   About tabs. It only saves the chosen mark style and the custom texts;
   `background.js` sees the change and re-marks every tab. Text still being typed

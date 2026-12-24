@@ -778,3 +778,15 @@ test('a text turning blank while a new page address settles takes the mark off w
   seam.advance(300);
   assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed')]);
 });
+
+test('a custom text with control characters in it stays on the tab', () => {
+  const texts = ['a\u0001b', 'a \u001f b', 'a\u007fb', '\u0000a\u001b[1mb', 'a\u000bb', '\ta\u0002\r\n'];
+  for (const text of texts) {
+    const { page, browser, settle, context } = loadPage({ title: 'Feed' });
+    const mark = context.NumericTabsCore.markFor([context.NumericTabsCore.cleanCustomText(text)], 1);
+    browser.releaseNext(1, mark);
+    settle();
+    assert.equal(page.title, `${mark}Feed`, JSON.stringify(text));
+    assert.deepEqual(page.writes, [...paddingFor('Feed'), `${mark}Feed`], 'written once, never fought over');
+  }
+});

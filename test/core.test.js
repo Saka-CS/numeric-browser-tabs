@@ -256,6 +256,21 @@ test('custom text that is only spaces, line breaks or signature characters is bl
   }
 });
 
+test('custom text with no visible character is blank', () => {
+  const invisible = ['\u200b', '\u200e', '\u2060', '\ufe0f', '\u2800', '\u3164', '\u200d', '\u00ad', '\u115f',
+    '\uffa0', '\ufeff', '\u{e0020}', '\u2061', '\ufff9', '\u200b \u2800\u3164', '\u200b'.repeat(12)];
+  for (const text of invisible) {
+    assert.equal(core.cleanCustomText(text), '', JSON.stringify(text));
+  }
+  assert.equal(core.cleanCustomText('\u200b'.repeat(10) + 'a'), '', 'nothing visible is left within the limit');
+});
+
+test('invisible characters stay in a text that has a visible one', () => {
+  for (const text of ['❤️', '👩‍💻', '1️⃣', 'a\u200bb', '\u200e1', '\u0600', '🏴\u{e0067}\u{e0062}\u{e007f}', 'می\u200cخواهم']) {
+    assert.equal(core.cleanCustomText(text), text, JSON.stringify(text));
+  }
+});
+
 // document.title reads back with these runs collapsed, so a mark holding one
 // would never match what was written and the tab would become contested.
 test('runs of spaces and tabs inside custom text become one space', () => {

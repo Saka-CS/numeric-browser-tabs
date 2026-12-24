@@ -36,6 +36,11 @@ function eventTarget() {
   };
 }
 
+// A title as document.title reads it back in Chromium (checked in 159): runs of
+// spaces and control characters, U+000B aside, become one space, and none is
+// left at the ends.
+const readBack = (title) => title.replace(/[\u0000-\u000a\u000c-\u0020\u007f]+/g, ' ').replace(/^ | $/g, '');
+
 // The page the content script sees: a title that records the extension's
 // writes, document and window events, navigation entries, and title mutation
 // observation whose notices wait for the test to flush them.
@@ -61,7 +66,7 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
 
   Object.defineProperties(document, {
     title: {
-      get: () => currentTitle,
+      get: () => readBack(currentTitle),
       set: (value) => {
         currentTitle = value;
         writes.push(value);
@@ -120,7 +125,7 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
     MutationObserver,
     writes,
     get title() {
-      return currentTitle;
+      return readBack(currentTitle);
     },
     get pendingTitleChanges() {
       let pending = 0;

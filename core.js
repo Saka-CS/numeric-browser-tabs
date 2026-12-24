@@ -60,23 +60,33 @@
     { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
   ];
 
+  // The signature: an invisible separator on each side of a mark's text, by
+  // which a mark of any style is recognised (ADR-0002).
+  const SIGNATURE = '\u2063';
+
   // The one style whose texts the user writes.
   const CUSTOM_MARK_STYLE = { id: 'custom', name: 'Custom' };
 
   // A custom style's text as saved and shown, or '' for a blank one: without
-  // signature characters or line breaks, trimmed, and cut to 10 visible
-  // characters (an emoji of several code points is one). Runs of spaces and tabs
-  // become one space, as document.title reads them back: a mark holding a run
-  // would never match the title written, and the tab would become contested.
+  // signature characters, line breaks or other control characters, trimmed, and
+  // cut to 10 visible characters (an emoji of several code points is one). Runs
+  // of spaces and tabs become one space. document.title reads runs of spaces and
+  // control characters back as one space, so a mark holding any would never
+  // match the title written, and the tab would become contested.
+  // A text with nothing visible in it is blank too; invisible characters in any
+  // other text stay, since emoji are built with them.
   const CUSTOM_TEXT_LIMIT = 10;
+  const NOTHING_VISIBLE = /^[\s\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffb]*$/u;
 
   function cleanCustomText(text) {
     const clean = text
-      .replace(/[\u2063\n\v\f\r\u0085\u2028\u2029]/g, '')
+      .replaceAll(SIGNATURE, '')
+      .replace(/(?!\t)[\p{Cc}\u2028\u2029]/gu, '')
       .replace(/[\t ]+/g, ' ')
       .trim();
     const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(clean);
-    return Array.from(characters, ({ segment }) => segment).slice(0, CUSTOM_TEXT_LIMIT).join('').trimEnd();
+    const cut = Array.from(characters, ({ segment }) => segment).slice(0, CUSTOM_TEXT_LIMIT).join('').trimEnd();
+    return NOTHING_VISIBLE.test(cut) ? '' : cut;
   }
 
   // The nine saved custom texts, or null when missing or invalid.
@@ -105,14 +115,10 @@
     return savedCustomTexts(settings) ?? markStyleInUse(settings).texts;
   }
 
-  // The signature: an invisible separator on each side of a mark's text, by
-  // which a mark of any style is recognised (ADR-0002).
-  const SIGNATURE = '\u2063';
-
   // A leading mark: a signed text of any kind, or the unsigned superscript
   // digit and space that earlier versions wrote. A signed mark counts even
   // without its space, which browsers trim when no title follows it.
-  const LEADING_MARK = /^(?:\u2063[^\u2063]+\u2063 ?|[¹²³⁴⁵⁶⁷⁸⁹] )/;
+  const LEADING_MARK = new RegExp(`^(?:${SIGNATURE}[^${SIGNATURE}]+${SIGNATURE} ?|[¹²³⁴⁵⁶⁷⁸⁹] )`);
 
   // The mark a style's texts give a shortcut position, ready to go before a
   // title, or null for a tab without a position or a position whose text is
@@ -457,6 +463,7 @@
   }
 
   const api = {
+    LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
     PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, customStyleTexts, cleanCustomText,
     markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,

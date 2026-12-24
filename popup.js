@@ -4,13 +4,18 @@
 'use strict';
 
 const {
-  PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, customStyleTexts, cleanCustomText,
+  LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
+  markStyleInUse, customStyleTexts, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const styles = document.getElementById('styles');
 const custom = document.getElementById('custom');
 const fields = document.getElementById('fields');
 const problem = document.getElementById('problem');
+
+document.getElementById('last-tab').textContent = `Last tab (${LAST_TAB_POSITION})`;
+document.getElementById('limit').textContent =
+  `Up to ${CUSTOM_TEXT_LIMIT} characters each. Leave one blank for no mark.`;
 
 const exampleTitle = (text) => (text ? `${text} GitHub` : 'GitHub');
 
@@ -46,8 +51,8 @@ function showExamples(row, texts) {
   for (const example of old) example.remove();
   let description = 'Your own text or emoji';
   if (texts) {
-    row.append(exampleTab(texts[0]), exampleTab(texts[8]));
-    description = `First tab: ${exampleTitle(texts[0])}. Last tab: ${exampleTitle(texts[8])}.`;
+    row.append(exampleTab(texts[0]), exampleTab(texts.at(-1)));
+    description = `First tab: ${exampleTitle(texts[0])}. Last tab: ${exampleTitle(texts.at(-1))}.`;
   } else {
     const hint = document.createElement('span');
     hint.className = 'hint';
@@ -60,15 +65,16 @@ function showExamples(row, texts) {
 styles.append(...[...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE].map(styleRow));
 const customRow = styles.lastElementChild;
 
-// The custom style's nine fields.
-const inputs = Array.from({ length: 9 }, (_, i) => {
+// The custom style's fields, one for each shortcut position.
+const inputs = Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
+  const position = i + 1;
   const input = document.createElement('input');
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-describedby', 'limit');
   const label = document.createElement('label');
-  label.append(i === 8 ? '9 (last tab)' : String(i + 1), input);
+  label.append(position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), input);
   fields.append(label);
   return input;
 });
@@ -130,26 +136,32 @@ fields.addEventListener('focusin', ({ target }) => {
 
 // Half-typed text only goes to the background, which saves it if the popup
 // closes before it is applied here. An idle background is stopped by the
-// browser, ending the connection, so a new one repeats what is still unapplied.
+// browser, ending the connection, so a new one repeats the last report while
+// something is still unapplied. Text an input method is still composing is not
+// reported.
 let port = null;
+let reported = null;
 
-function reportTyped() {
+function report(customTexts) {
+  reported = customTexts;
   if (!port) {
     port = chrome.runtime.connect({ name: 'popup' });
     port.onDisconnect.addListener(() => {
       port = null;
-      if (hasUnappliedTexts()) reportTyped();
+      if (hasUnappliedTexts()) report(reported);
     });
   }
-  port.postMessage({ customTexts: typedTexts() });
+  port.postMessage({ customTexts });
 }
 
 const hasUnappliedTexts = () => typedTexts().some((text, i) => text !== settings.customTexts[i]);
 
-fields.addEventListener('input', () => {
+fields.addEventListener('input', (event) => {
   showPreview();
-  reportTyped();
+  if (!event.isComposing) report(typedTexts());
 });
+// The input event that commits a composition still counts as composing.
+fields.addEventListener('compositionend', () => report(typedTexts()));
 
 // Applies the typed texts, on Enter or on leaving a field. A field is only
 // tidied now, never while typing, so an input method composing a character is
