@@ -44,10 +44,16 @@ for (const [count, expected] of [
 // invisible separator on each side of the mark's text (ADR-0002).
 const S = '\u2063';
 
+// The texts the style in use gives the shortcut positions 1-9, in a window of 9.
+function textsInUse(settings) {
+  const { textForTab } = core.markStyleInUse(settings);
+  return Array.from({ length: 9 }, (_, i) => textForTab({ number: i + 1, position: i + 1, isLast: i === 8 }));
+}
+
 test('the default style gives each shortcut position its circled digit, signed and followed by one space', () => {
   const texts = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
   assert.deepEqual(
-    texts.map((_, i) => core.markFor(core.markStyleInUse({}).texts, i + 1)),
+    texts.map((_, i) => core.markFor(textsInUse({}), i + 1)),
     texts.map((text) => `\u2063${text}\u2063 `),
   );
 });
@@ -76,9 +82,8 @@ test('the presets are offered in order, each with a name and its nine texts', ()
 
 test('the saved settings name the mark style in use', () => {
   for (const [id, texts] of Object.entries(PRESETS)) {
-    const style = core.markStyleInUse({ markStyle: id });
-    assert.equal(style.id, id);
-    assert.deepEqual(style.texts, texts);
+    assert.equal(core.markStyleInUse({ markStyle: id }).id, id);
+    assert.deepEqual(textsInUse({ markStyle: id }), texts);
   }
 });
 
@@ -93,9 +98,9 @@ const PRESET_TEXTS_BY_NUMBER = {
 
 for (const [id, texts] of Object.entries(PRESET_TEXTS_BY_NUMBER)) {
   test(`the ${id} preset has a text for any tab number`, () => {
-    const { textFor } = core.markStyleInUse({ markStyle: id });
+    const { textForTab } = core.markStyleInUse({ markStyle: id, markEveryTab: true });
     for (const [number, text] of Object.entries(texts)) {
-      assert.equal(textFor(Number(number)), text, `tab ${number}`);
+      assert.equal(textForTab({ number: Number(number), position: null, isLast: false }), text, `tab ${number}`);
     }
   });
 }
@@ -109,7 +114,9 @@ test('missing or invalid saved settings give the circled style', () => {
 });
 
 test('a tab without a shortcut position has no mark', () => {
-  assert.equal(core.markFor(core.markStyleInUse({}).texts, null), null);
+  for (const markStyle of Object.keys(PRESETS)) {
+    assert.equal(core.markStyleInUse({ markStyle }).textForTab({ number: 10, position: null, isLast: false }), null);
+  }
 });
 
 test('a mark is the text its style gives the position, whatever the text', () => {
@@ -192,10 +199,13 @@ test('a renamed bookmark loses a signed mark only', () => {
   }
 });
 
+const positionsOf = (tabs, collapsedGroupIds) =>
+  core.shortcutPositionsByTabId(core.tabNumbersByTabId(tabs, collapsedGroupIds));
+
 // A tab's shortcut position, from its place among its window's visible tabs.
 function positionsOfPlainTabs(count) {
   const tabs = Array.from({ length: count }, (_, i) => ({ id: i, index: i, groupId: -1 }));
-  return core.shortcutPositionsByTabId(tabs, []);
+  return positionsOf(tabs, []);
 }
 
 test('a tab dragged out into a new window becomes 1', () => {
@@ -243,18 +253,18 @@ test('tabs in a collapsed group carry no position and are not counted', () => {
     { id: 12, index: 2, groupId: 5 },
     { id: 13, index: 3, groupId: -1 },
   ];
-  const positions = core.shortcutPositionsByTabId(tabs, [5]);
+  const positions = positionsOf(tabs, [5]);
   assert.deepEqual([...positions], [[10, 1], [11, null], [12, null], [13, 2]]);
 });
 
 test('tabs in an expanded group are counted like any other', () => {
   const tabs = [{ id: 1, index: 0, groupId: 5 }, { id: 2, index: 1, groupId: -1 }];
-  assert.deepEqual([...core.shortcutPositionsByTabId(tabs, [])], [[1, 1], [2, 2]]);
+  assert.deepEqual([...positionsOf(tabs, [])], [[1, 1], [2, 2]]);
 });
 
 test('the last visible tab gets 9 when collapsed tabs are skipped', () => {
   const tabs = Array.from({ length: 12 }, (_, i) => ({ id: i, index: i, groupId: i >= 2 && i < 5 ? 7 : -1 }));
-  const positions = core.shortcutPositionsByTabId(tabs, [7]);
+  const positions = positionsOf(tabs, [7]);
   assert.equal(positions.get(11), 9);
   assert.equal(positions.get(3), null);
   assert.equal(positions.get(5), 3);
@@ -314,14 +324,14 @@ test('an emoji of several code points counts as one character and is never cut i
 const OWN_TEXTS = ['one', '', '🔥', '🔥', 'a b', '6', '[7]', '👩‍💻', 'last'];
 
 test('the custom style in use gives the nine saved texts, repeats and blanks included', () => {
-  const style = core.markStyleInUse({ markStyle: 'custom', customTexts: OWN_TEXTS });
-  assert.equal(style.id, 'custom');
-  assert.deepEqual(style.texts, OWN_TEXTS);
+  const settings = { markStyle: 'custom', customTexts: OWN_TEXTS };
+  assert.equal(core.markStyleInUse(settings).id, 'custom');
+  assert.deepEqual(textsInUse(settings), OWN_TEXTS);
 });
 
 test('saved custom texts are cleaned again when read', () => {
   const customTexts = [' one\u2063 ', '  ', ...OWN_TEXTS.slice(2)];
-  assert.deepEqual(core.markStyleInUse({ markStyle: 'custom', customTexts }).texts, OWN_TEXTS);
+  assert.deepEqual(textsInUse({ markStyle: 'custom', customTexts }), OWN_TEXTS);
 });
 
 const INVALID_TEXTS = [undefined, null, 'one', {}, [], OWN_TEXTS.slice(1), [...OWN_TEXTS, 'ten'],
@@ -335,7 +345,7 @@ test('a custom style whose saved texts are missing or invalid gives the circled 
 });
 
 test('saved custom texts do not matter while a preset is in use', () => {
-  assert.deepEqual(core.markStyleInUse({ markStyle: 'dotted', customTexts: OWN_TEXTS }).texts, PRESETS.dotted);
+  assert.deepEqual(textsInUse({ markStyle: 'dotted', customTexts: OWN_TEXTS }), PRESETS.dotted);
 });
 
 test('a blank text gives its position no mark, and the others keep theirs', () => {
@@ -384,4 +394,36 @@ test('a saved last-tab text is cleaned when read, and a blank one stays apart fr
       core.customList({ customList: { texts: ['a'], lastTab } }), { texts: ['a'], lastTab: expected });
   }
   assert.deepEqual(core.customList({ customList: { texts: ['a'] } }), { texts: ['a'] });
+});
+
+// What the popup asks for its examples: whether a last tab shows the last-tab
+// mark, and any style's text for a tab, in use or not.
+
+test('the last tab shows the last-tab mark unless every tab is marked, and then only if a preset keeps it', () => {
+  for (const [settings, expected] of [
+    [undefined, true],
+    [{ keepLastTabMark: true }, true],
+    [{ markStyle: 'custom' }, true],
+    [{ markEveryTab: true }, false],
+    [{ markEveryTab: true, keepLastTabMark: 'yes' }, false],
+    [{ markEveryTab: true, keepLastTabMark: true }, true],
+    [{ markEveryTab: true, keepLastTabMark: true, markStyle: 'custom' }, false],
+  ]) {
+    assert.equal(core.showsLastTabMark(settings), expected, JSON.stringify(settings));
+  }
+});
+
+test('a style that is not in use still gives its text for a tab', () => {
+  const lastOf12 = { number: 12, position: 9, isLast: true };
+  const customList = { texts: ['a'], lastTab: 'end' };
+  const everyTab = { markStyle: 'dotted', markEveryTab: true, customTexts: OWN_TEXTS };
+  for (const [id, settings, expected] of [
+    ['plain', { markStyle: 'dotted' }, '9'],
+    ['plain', everyTab, '12'],
+    ['plain', { ...everyTab, keepLastTabMark: true }, '9'],
+    ['custom', { markStyle: 'dotted', customTexts: OWN_TEXTS }, 'last'],
+    ['custom', { ...everyTab, customList }, 'end'],
+  ]) {
+    assert.equal(core.markStyleById(id, settings).textForTab(lastOf12), expected, `${id} ${JSON.stringify(settings)}`);
+  }
 });

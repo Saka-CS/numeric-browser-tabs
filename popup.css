@@ -264,12 +264,6 @@ legend {
   min-width: 0;
 }
 
-/* Of the numbered fields, only the highest can be removed. The last tab's field,
-   which comes after them, always can. */
-#list-fields > :has(+ :not(.last-tab)) button {
-  display: none;
-}
-
 #list button {
   height: 28px;
   padding: 0 10px;

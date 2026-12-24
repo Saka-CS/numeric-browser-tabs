@@ -33,13 +33,12 @@
     return new Map(ordered.map((tab) => [tab.id, collapsed.has(tab.groupId) ? null : ++count]));
   }
 
-  // Shortcut position (or null) for each tab of a window, as a Map by tab id.
-  // Hidden tabs have neither a tab number nor a position.
-  function shortcutPositionsByTabId(tabs, collapsedGroupIds) {
-    const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
-    const visibleCount = [...numbers.values()].filter((number) => number !== null).length;
+  // Shortcut position (or null) for each tab of a window, as a Map by tab id,
+  // from their tab numbers. Hidden tabs have neither.
+  function shortcutPositionsByTabId(tabNumbers) {
+    const visibleCount = [...tabNumbers.values()].filter((number) => number !== null).length;
     const positions = shortcutPositionsForWindow(visibleCount);
-    return new Map([...numbers].map(
+    return new Map([...tabNumbers].map(
       ([tabId, number]) => [tabId, number === null ? null : positions[number - 1]]));
   }
 
@@ -134,29 +133,47 @@
       ?? PRESET_MARK_STYLES[0];
   }
 
-  // The mark style to use for the saved settings, as read from storage:
-  // { markStyle: id, markEveryTab: boolean, customTexts: the custom style's nine
-  // texts, customList: its custom list }. Missing or invalid settings give the
-  // default. While every tab is marked, a style's textFor gives its text for
-  // any tab number, and the custom style's lastTabText, if any, is the one for the
-  // last tab; otherwise its texts are those for the shortcut positions.
-  function markStyleInUse(settings) {
-    if (settings?.markStyle === CUSTOM_MARK_STYLE.id) {
-      if (marksEveryTab(settings)) {
-        const { texts, lastTab } = customList(settings);
-        return { ...CUSTOM_MARK_STYLE, textFor: (number) => texts[number - 1], lastTabText: lastTab };
-      }
-      const texts = savedCustomTexts(settings);
-      if (texts) return { ...CUSTOM_MARK_STYLE, texts };
-    }
-    return presetInUse(settings);
+  // Whether the window's last tab, when it is the 9th or later, shows the
+  // last-tab mark. While every tab is marked, only a preset can keep it: the
+  // custom list has its own text for the last tab.
+  function showsLastTabMark(settings) {
+    return !marksEveryTab(settings)
+      || (settings.keepLastTabMark === true && settings.markStyle !== CUSTOM_MARK_STYLE.id);
   }
 
-  // Whether the last tab keeps the mark for its shortcut position while every
-  // tab is marked. Only a preset does: the custom list has its own texts.
-  function keepsLastTabMark(settings) {
-    return settings?.keepLastTabMark === true && marksEveryTab(settings)
-      && markStyleInUse(settings).id !== CUSTOM_MARK_STYLE.id;
+  // What a mark style, by its id, looks like under the saved settings, in use or
+  // not: textForTab gives its text for a tab, blank or missing for none. A tab is
+  // { number: its tab number, position: its shortcut position, isLast: whether it
+  // is the window's last visible tab }, the first two null for none.
+  function markStyleById(id, settings) {
+    const everyTab = marksEveryTab(settings);
+    if (id === CUSTOM_MARK_STYLE.id) {
+      if (everyTab) {
+        const { texts, lastTab } = customList(settings);
+        return { id, textForTab: ({ number, isLast }) => (isLast ? lastTab : undefined) ?? texts[number - 1] };
+      }
+      const texts = customStyleTexts(settings);
+      return { id, textForTab: ({ position }) => texts[position - 1] };
+    }
+    const { textFor } = PRESET_MARK_STYLES.find((style) => style.id === id);
+    const keepsLast = showsLastTabMark(settings);
+    return {
+      id,
+      textForTab({ number, position, isLast }) {
+        const shown = everyTab && !(isLast && keepsLast) ? number : position;
+        return shown === null ? null : textFor(shown);
+      },
+    };
+  }
+
+  // The mark style to use for the saved settings, as read from storage:
+  // { markStyle: id, markEveryTab: boolean, keepLastTabMark: boolean,
+  // customTexts: the custom style's nine texts, customList: its custom list }.
+  // Missing or invalid settings give the default.
+  function markStyleInUse(settings) {
+    const isCustom = settings?.markStyle === CUSTOM_MARK_STYLE.id
+      && (marksEveryTab(settings) || savedCustomTexts(settings) !== null);
+    return markStyleById(isCustom ? CUSTOM_MARK_STYLE.id : presetInUse(settings).id, settings);
   }
 
   // The nine texts the custom style has, or starts from if it was never saved:
@@ -198,27 +215,16 @@
   }
 
   // What to tell each tab of a window, as a Map by tab id: its shortcut
-  // position and the mark to show for it, each null for none. While every tab
-  // is marked the mark is for its tab number instead, except on a last tab that
-  // keeps its shortcut position's mark or has a text of its own.
+  // position and the mark to show for it, each null for none.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
     const style = markStyleInUse(settings);
-    const everyTab = marksEveryTab(settings);
-    const keepLast = keepsLastTabMark(settings);
     const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
     const lastNumber = Math.max(...numbers.values());
-    const everyTabText = (number, position) => {
-      if (number === null) return null;
-      if (number === lastNumber && style.lastTabText !== undefined) return style.lastTabText;
-      // Tabs 1-8 have equal tab numbers and positions, so only the last changes.
-      return style.textFor(keepLast && position !== null ? position : number);
-    };
     const placements = new Map();
-    for (const [tabId, position] of shortcutPositionsByTabId(tabs, collapsedGroupIds)) {
-      const mark = everyTab
-        ? markOfText(everyTabText(numbers.get(tabId), position))
-        : markFor(style.texts, position);
-      placements.set(tabId, { position, mark });
+    for (const [tabId, position] of shortcutPositionsByTabId(numbers)) {
+      const number = numbers.get(tabId);
+      const text = style.textForTab({ number, position, isLast: number === lastNumber });
+      placements.set(tabId, { position, mark: markOfText(text) });
     }
     return placements;
   }
@@ -559,8 +565,9 @@
 
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
-    shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, marksEveryTab, keepsLastTabMark, customStyleTexts, customList,
+    shortcutPositionsForWindow, tabNumbersByTabId, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, showsLastTabMark,
+    customStyleTexts, customList,
     cleanCustomText, markFor, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
