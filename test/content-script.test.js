@@ -734,11 +734,11 @@ test('a style change while a new page address settles shows only the new style, 
   seam.navigate('push');
   seam.advance(200);
   browser.pushPosition(1, signed('[1]'));
-  browser.pushPosition(1, signed('①'));
+  browser.pushPosition(1, signed('¹'));
   assert.deepEqual(page.writes.slice(writes), ['Feed'], 'held unmarked');
 
   seam.advance(300);
-  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed'), `${signed('①')}Feed`]);
+  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed'), `${signed('¹')}Feed`]);
 });
 
 // A custom style: any text, and no mark for a position whose text is blank.
