@@ -241,3 +241,86 @@ test('the last visible tab gets 9 when collapsed tabs are skipped', () => {
   assert.equal(positions.get(3), null);
   assert.equal(positions.get(5), 3);
 });
+
+// Custom style texts, cleaned before they are saved or used.
+
+test('custom text loses signature characters, line breaks and spaces at the ends', () => {
+  assert.equal(core.cleanCustomText('  one  '), 'one');
+  assert.equal(core.cleanCustomText('\u2063on\u2063e\u2063'), 'one');
+  assert.equal(core.cleanCustomText('\r\no\nn\u2028e\r'), 'one');
+});
+
+test('custom text that is only spaces, line breaks or signature characters is blank', () => {
+  for (const text of ['', '   ', '\u00a0', ' \n ', '\t', '\u2063 \u2063']) {
+    assert.equal(core.cleanCustomText(text), '', JSON.stringify(text));
+  }
+});
+
+// document.title reads back with these runs collapsed, so a mark holding one
+// would never match what was written and the tab would become contested.
+test('runs of spaces and tabs inside custom text become one space', () => {
+  assert.equal(core.cleanCustomText('a   b\t\tc'), 'a b c');
+  assert.equal(core.cleanCustomText('a \n b'), 'a b');
+});
+
+test('custom text is limited to 10 visible characters', () => {
+  assert.equal(core.cleanCustomText('abcdefghij'), 'abcdefghij');
+  assert.equal(core.cleanCustomText('abcdefghijk'), 'abcdefghij');
+  assert.equal(core.cleanCustomText('   abcdefghijk'), 'abcdefghij', 'spaces at the ends do not count');
+  assert.equal(core.cleanCustomText('abcdefghi jk'), 'abcdefghi', 'the cut leaves no space at the end');
+});
+
+test('an emoji of several code points counts as one character and is never cut in half', () => {
+  for (const emoji of ['👩‍💻', '👨‍👩‍👧‍👦', '🇰🇪', '👍🏽', '1️⃣', '❤️', 'e\u0301']) {
+    assert.equal(core.cleanCustomText(emoji.repeat(10)), emoji.repeat(10), emoji);
+    assert.equal(core.cleanCustomText(emoji.repeat(12)), emoji.repeat(10), emoji);
+    assert.equal(core.cleanCustomText(`abcdefghi${emoji}z`), `abcdefghi${emoji}`, emoji);
+  }
+});
+
+const OWN_TEXTS = ['one', '', '🔥', '🔥', 'a b', '6', '[7]', '👩‍💻', 'last'];
+
+test('the custom style in use gives the nine saved texts, repeats and blanks included', () => {
+  const style = core.markStyleInUse({ markStyle: 'custom', customTexts: OWN_TEXTS });
+  assert.equal(style.id, 'custom');
+  assert.deepEqual(style.texts, OWN_TEXTS);
+});
+
+test('saved custom texts are cleaned again when read', () => {
+  const customTexts = [' one\u2063 ', '  ', ...OWN_TEXTS.slice(2)];
+  assert.deepEqual(core.markStyleInUse({ markStyle: 'custom', customTexts }).texts, OWN_TEXTS);
+});
+
+const INVALID_TEXTS = [undefined, null, 'one', {}, [], OWN_TEXTS.slice(1), [...OWN_TEXTS, 'ten'],
+  [...OWN_TEXTS.slice(1), null], [...OWN_TEXTS.slice(1), 9]];
+
+test('a custom style whose saved texts are missing or invalid gives the superscript style', () => {
+  for (const customTexts of INVALID_TEXTS) {
+    const style = core.markStyleInUse({ markStyle: 'custom', customTexts });
+    assert.equal(style.id, 'superscript', JSON.stringify(customTexts));
+  }
+});
+
+test('saved custom texts do not matter while a preset is in use', () => {
+  assert.deepEqual(core.markStyleInUse({ markStyle: 'dotted', customTexts: OWN_TEXTS }).texts, PRESETS.dotted);
+});
+
+test('a blank text gives its position no mark, and the others keep theirs', () => {
+  assert.equal(core.markFor(OWN_TEXTS, 1), `${S}one${S} `);
+  assert.equal(core.markFor(OWN_TEXTS, 2), null);
+  assert.equal(core.markFor(OWN_TEXTS, 3), `${S}🔥${S} `);
+});
+
+test('the custom style starts from the preset in use until it has been saved', () => {
+  assert.deepEqual(core.customStyleTexts({ markStyle: 'bracketed' }), PRESETS.bracketed);
+  assert.deepEqual(core.customStyleTexts({}), PRESETS.superscript);
+  for (const customTexts of INVALID_TEXTS) {
+    assert.deepEqual(core.customStyleTexts({ markStyle: 'plain', customTexts }), PRESETS.plain);
+  }
+});
+
+test('the custom style keeps its saved texts whichever style is in use', () => {
+  for (const markStyle of [undefined, 'plain', 'custom']) {
+    assert.deepEqual(core.customStyleTexts({ markStyle, customTexts: OWN_TEXTS }), OWN_TEXTS);
+  }
+});

@@ -60,11 +60,49 @@
     { id: 'circled', name: 'Circled', texts: ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'] },
   ];
 
-  // The mark style to use for the saved settings ({ markStyle: id }, as read
-  // from storage). Missing or invalid settings give the default.
+  // The one style whose texts the user writes.
+  const CUSTOM_MARK_STYLE = { id: 'custom', name: 'Custom' };
+
+  // A custom style's text as saved and shown, or '' for a blank one: without
+  // signature characters or line breaks, trimmed, and cut to 10 visible
+  // characters (an emoji of several code points is one). Runs of spaces and tabs
+  // become one space, as document.title reads them back: a mark holding a run
+  // would never match the title written, and the tab would become contested.
+  const CUSTOM_TEXT_LIMIT = 10;
+
+  function cleanCustomText(text) {
+    const clean = text
+      .replace(/[\u2063\n\v\f\r\u0085\u2028\u2029]/g, '')
+      .replace(/[\t ]+/g, ' ')
+      .trim();
+    const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(clean);
+    return Array.from(characters, ({ segment }) => segment).slice(0, CUSTOM_TEXT_LIMIT).join('').trimEnd();
+  }
+
+  // The nine saved custom texts, or null when missing or invalid.
+  function savedCustomTexts(settings) {
+    const texts = settings?.customTexts;
+    const valid = Array.isArray(texts) && texts.length === LAST_TAB_POSITION
+      && texts.every((text) => typeof text === 'string');
+    return valid ? texts.map(cleanCustomText) : null;
+  }
+
+  // The mark style to use for the saved settings, as read from storage:
+  // { markStyle: id, customTexts: the custom style's nine texts }. Missing or
+  // invalid settings give the default.
   function markStyleInUse(settings) {
+    if (settings?.markStyle === CUSTOM_MARK_STYLE.id) {
+      const texts = savedCustomTexts(settings);
+      if (texts) return { ...CUSTOM_MARK_STYLE, texts };
+    }
     return PRESET_MARK_STYLES.find((style) => style.id === settings?.markStyle)
       ?? PRESET_MARK_STYLES[0];
+  }
+
+  // The texts the custom style has, or starts from if it was never saved: those
+  // of the preset in use.
+  function customStyleTexts(settings) {
+    return savedCustomTexts(settings) ?? markStyleInUse(settings).texts;
   }
 
   // The signature: an invisible separator on each side of a mark's text, by
@@ -77,10 +115,11 @@
   const LEADING_MARK = /^(?:\u2063[^\u2063]+\u2063 ?|[¹²³⁴⁵⁶⁷⁸⁹] )/;
 
   // The mark a style's texts give a shortcut position, ready to go before a
-  // title, or null for a tab without a position.
+  // title, or null for a tab without a position or a position whose text is
+  // blank.
   function markFor(texts, position) {
-    if (position == null) return null;
-    return SIGNATURE + texts[position - 1] + SIGNATURE + ' ';
+    const text = texts[position - 1];
+    return text ? SIGNATURE + text + SIGNATURE + ' ' : null;
   }
 
   // The mark a title starts with, exactly as written, or null.
@@ -419,7 +458,8 @@
 
   const api = {
     shortcutPositionsForWindow, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, markStyleInUse, markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, customStyleTexts, cleanCustomText,
+    markFor, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
   };

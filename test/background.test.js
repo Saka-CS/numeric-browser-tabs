@@ -88,9 +88,13 @@ function loadBackground(openTabs, { settings = {} } = {}) {
     sent,
     // The popup saving a setting: storage changes, then says so.
     save(key, newValue) {
-      const change = { oldValue: settings[key], newValue };
-      settings = { ...settings, [key]: newValue };
-      fire('storage.onChanged', { [key]: change }, 'local');
+      this.saveAll({ [key]: newValue });
+    },
+    saveAll(newSettings) {
+      const changes = Object.fromEntries(Object.entries(newSettings).map(
+        ([key, newValue]) => [key, { oldValue: settings[key], newValue }]));
+      settings = { ...settings, ...newSettings };
+      fire('storage.onChanged', changes, 'local');
     },
     breakStorage() {
       storageFails = true;
@@ -169,6 +173,38 @@ test('saving another style sends every tab of every window its mark in that styl
     { tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063[1]\u2063 ' },
   );
   assert.deepEqual(browser.sent.sort((a, b) => a.tabId - b.tabId), expected);
+});
+
+const CUSTOM_TEXTS = ['one', '', '🔥', '🔥', 'a b', '6', '[7]', '👩‍💻', 'last'];
+
+test('choosing the custom style sends each tab its own text, and no mark for a blank one', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'plain' } });
+  browser.saveAll({ markStyle: 'custom', customTexts: CUSTOM_TEXTS });
+  await browser.settle();
+  const window1 = browser.sent.filter(({ tabId }) => tabId < 200);
+  assert.deepEqual(window1.map(({ position, mark }) => [position, mark]), [
+    [1, '\u2063one\u2063 '], [2, null], [3, '\u2063🔥\u2063 '], [4, '\u2063🔥\u2063 '],
+    [5, '\u2063a b\u2063 '], [6, '\u20636\u2063 '], [7, '\u2063[7]\u2063 '], [8, '\u2063👩‍💻\u2063 '],
+    [null, null], [9, '\u2063last\u2063 '],
+  ]);
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: null });
+});
+
+test('changing a custom text sends every tab of every window its mark again', async () => {
+  const browser = loadBackground(windowTabs, { settings: { markStyle: 'custom', customTexts: CUSTOM_TEXTS } });
+  browser.save('customTexts', ['first', ...CUSTOM_TEXTS.slice(1)]);
+  await browser.settle();
+  assert.equal(browser.sent.length, windowTabs.length);
+  for (const tabId of [100, 200]) {
+    assert.equal(browser.sent.find((message) => message.tabId === tabId).mark, '\u2063first\u2063 ');
+  }
+});
+
+test('a custom style whose saved texts are invalid gives superscript marks', async () => {
+  for (const customTexts of [undefined, null, ['one'], [...CUSTOM_TEXTS.slice(1), 9]]) {
+    const browser = loadBackground(windowTabs, { settings: { markStyle: 'custom', customTexts } });
+    assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063²\u2063 ' });
+  }
 });
 
 test('an invalid saved style gives superscript marks', async () => {
@@ -334,6 +370,18 @@ test('the Ctrl+D bubble writing the marked title back loses a mark in any style,
       assert.equal(browser.titleOf(id), 'Example Domain', `mark ${text}, ${openTabs.length} tabs`);
     }
   }
+});
+
+test('bookmarks lose a mark from an earlier custom text no longer in use', async () => {
+  const url = 'https://example.com/';
+  const browser = loadBackground([], { settings: { markStyle: 'custom', customTexts: CUSTOM_TEXTS } });
+  const created = browser.create(`${signed('old text')}Example`, url);
+  const renamed = browser.create('Example', url);
+  await browser.settle();
+  browser.rename(renamed, `${signed('🦊')}My example`);
+  await browser.settle();
+  assert.equal(browser.titleOf(created), 'Example');
+  assert.equal(browser.titleOf(renamed), 'My example');
 });
 
 test('a rename to an unsigned mark, or to a real name that looks like one, is left alone', async () => {

@@ -740,3 +740,41 @@ test('a style change while a new page address settles shows only the new style, 
   seam.advance(300);
   assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed'), `${signed('①')}Feed`]);
 });
+
+// A custom style: any text, and no mark for a position whose text is blank.
+
+test('changing a custom text replaces the mark in one write, and a blank one takes it off', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs' });
+  const writes = markLoadedTab(page, browser);
+  for (const mark of [signed('👩‍💻'), signed('a b'), null, signed('one')]) {
+    browser.pushPosition(1, mark);
+    settle();
+  }
+  assert.deepEqual(
+    page.writes.slice(writes),
+    ['\u2063👩‍💻\u2063 Docs', '\u2063a b\u2063 Docs', 'Docs', '\u2063one\u2063 Docs'],
+  );
+});
+
+test('a tab whose position has a blank text is padded and stays unmarked when its page changes title', () => {
+  const { page, browser, settle } = loadPage({ title: 'Docs', readyState: 'loading' });
+  browser.releaseNext(2, null);
+  page.load();
+  settle();
+  page.setTitle('Docs - edited');
+  settle();
+  assert.equal(page.title, 'Docs - edited');
+  assert.deepEqual(page.writes, paddingFor('Docs'));
+});
+
+test('a text turning blank while a new page address settles takes the mark off without a marked write', () => {
+  const { page, browser, seam } = loadedPage('Feed');
+  const writes = page.writes.length;
+  seam.navigate('replace', { urlChanged: false, userActivated: false });
+  seam.advance(200);
+  browser.pushPosition(1, null);
+  assert.deepEqual(page.writes.slice(writes), ['Feed']);
+
+  seam.advance(300);
+  assert.deepEqual(page.writes.slice(writes), ['Feed', ...paddingFor('Feed')]);
+});
