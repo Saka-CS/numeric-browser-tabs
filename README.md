@@ -7,6 +7,11 @@ vocabulary and `docs/adr/` for decisions.
 
 Plain JavaScript, Manifest V3, no build step, no dependencies.
 
+## Privacy
+
+Everything happens inside your browser; the extension sends no data anywhere.
+See the [privacy policy](PRIVACY.md).
+
 ## Load it unpacked
 
 1. Open `brave://extensions` (or `chrome://extensions`).
