@@ -1,0 +1,198 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openPopup } = require('./fake-popup.js');
+
+const NINE = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
+const nineWith = (first) => [first, ...NINE.slice(1)];
+const custom = { markStyle: 'custom', customTexts: NINE };
+const customWithList = { ...custom, markEveryTab: true, customList: { texts: ['x', 'y'] } };
+
+// Styles and options.
+
+test('a style is shown and saved at once', async () => {
+  const popup = await openPopup();
+  assert.equal(popup.state().style, 'circled');
+  popup.holdWrites();
+  popup.editing.choose({ markStyle: 'dotted' });
+  await popup.settle();
+  assert.equal(popup.state().style, 'dotted');
+  assert.deepEqual(popup.written, [{ markStyle: 'dotted' }]);
+});
+
+test('a style that cannot be saved goes back, and says so until the next change', async () => {
+  const popup = await openPopup({ markStyle: 'plain' });
+  popup.failWrites = true;
+  await popup.editing.choose({ markStyle: 'dotted' });
+  assert.equal(popup.state().style, 'plain');
+  assert.equal(popup.state().problem, 'Your choice could not be saved. Try again.');
+  popup.failWrites = false;
+  await popup.editing.choose({ markStyle: 'dotted' });
+  assert.equal(popup.state().style, 'dotted');
+  assert.equal(popup.state().problem, '');
+});
+
+// What the custom style starts with.
+
+test('the custom style starts with the texts of the style in use', async () => {
+  const popup = await openPopup({ markStyle: 'circled' });
+  assert.equal(popup.state().customHasTexts, false);
+  assert.equal(popup.state().editing, null);
+  await popup.editing.choose({ markStyle: 'custom' });
+  assert.deepEqual(popup.stored, { markStyle: 'custom', customTexts: CIRCLED });
+  assert.equal(popup.state().editing, 'customTexts');
+  assert.deepEqual(popup.state().customTexts, CIRCLED);
+});
+
+test('the custom list starts with the first of the nine texts, saved with the choice', async () => {
+  const popup = await openPopup(custom);
+  await popup.editing.choose({ markEveryTab: true });
+  assert.deepEqual(popup.stored, { ...custom, markEveryTab: true, customList: { texts: ['a'] } });
+  assert.equal(popup.state().editing, 'customList');
+});
+
+test('choosing the custom style again keeps its texts', async () => {
+  const popup = await openPopup({ ...customWithList, markStyle: 'plain' });
+  await popup.editing.choose({ markStyle: 'custom' });
+  assert.deepEqual(popup.stored, customWithList);
+});
+
+test('a choice made while a text is being saved is saved at once and builds on that text', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  popup.editing.choose({ markEveryTab: true });
+  await popup.settle();
+  assert.equal(popup.writes.length, 2, 'the choice does not wait for the text');
+  assert.deepEqual(popup.written[1].customList, { texts: ['new'] });
+  assert.deepEqual(popup.written[1].customTexts, nineWith('new'));
+});
+
+// Typing.
+
+test('typed text is shown as typed, and saved tidied only when applied', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, ' new  text ');
+  await popup.settle();
+  assert.deepEqual(popup.state().customTexts, nineWith(' new  text '));
+  assert.deepEqual(popup.written, []);
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.state().customTexts, nineWith('new text'));
+  assert.deepEqual(popup.stored.customTexts, nineWith('new text'));
+});
+
+test('leaving a field whose text is unchanged saves nothing', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'a ');
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.written, []);
+  assert.deepEqual(popup.state().customTexts, NINE);
+});
+
+test('text in the list never changes the nine texts', async () => {
+  const popup = await openPopup(customWithList);
+  popup.editing.typeText(2, 'new');
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.stored, { ...customWithList, customList: { texts: ['x', 'new'] } });
+});
+
+// Adding to and removing from the list.
+
+test('tabs are added to the end of the list and removed from it, each saved at once', async () => {
+  const popup = await openPopup(customWithList);
+  popup.editing.addTab();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x', 'y', ''] });
+  popup.editing.removeTab();
+  popup.editing.removeTab();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x'] });
+  popup.editing.removeTab();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x'] }, 'tab 1 stays');
+});
+
+test('the last-tab text starts as the ninth text, and can be written and removed', async () => {
+  const popup = await openPopup(customWithList);
+  popup.editing.addLastTab();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x', 'y'], lastTab: 'i' });
+  popup.editing.typeText('last', '');
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x', 'y'], lastTab: '' });
+  popup.editing.removeLastTab();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customList, { texts: ['x', 'y'] });
+});
+
+// Closing the popup.
+
+test('text still being typed is saved when the popup closes', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'ne');
+  popup.editing.typeText(1, 'new ');
+  assert.deepEqual(popup.close(), { ...custom, customTexts: nineWith('new') });
+});
+
+test('a popup in which nothing was typed opens no connection', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.applyTexts();
+  await popup.editing.choose({ markStyle: 'plain' });
+  assert.equal(popup.isConnected(), false);
+});
+
+test('text an input method is composing is shown but not reported', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'n');
+  popup.editing.typeText(1, 'nい', { composing: true });
+  assert.deepEqual(popup.state().customTexts, nineWith('nい'));
+  assert.deepEqual(popup.report(), { customTexts: nineWith('n') });
+  popup.editing.typeText(1, 'n意');
+  assert.deepEqual(popup.report(), { customTexts: nineWith('n意') });
+});
+
+test('closing after a tab was removed does not bring its text back', async () => {
+  const popup = await openPopup(customWithList);
+  popup.editing.typeText(2, 'typed');
+  popup.holdWrites();
+  popup.editing.removeTab();
+  assert.deepEqual(popup.close().customList, { texts: ['x'] });
+});
+
+test('a background that was stopped is told the unapplied text again', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'new');
+  await popup.stopBackground();
+  assert.deepEqual(popup.report(), { customTexts: nineWith('new') });
+});
+
+test('a background that was stopped is left alone when every text is applied', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  await popup.settle();
+  await popup.stopBackground();
+  assert.equal(popup.isConnected(), false);
+});
+
+// Settings that cannot be read.
+
+test('a choice made while the settings cannot be read never replaces saved texts', async () => {
+  const popup = await openPopup({ ...custom, markStyle: 'plain' }, { failReads: true });
+  await popup.editing.choose({ markStyle: 'custom' });
+  assert.deepEqual(popup.written, [{ markStyle: 'custom' }]);
+});
+
+test('a choice tries to read the settings again first', async () => {
+  const popup = await openPopup({ ...custom, markStyle: 'plain' }, { failReads: true });
+  popup.failReads = false;
+  await popup.editing.choose({ markStyle: 'custom' });
+  assert.deepEqual(popup.stored, custom);
+  assert.deepEqual(popup.state().customTexts, NINE);
+});

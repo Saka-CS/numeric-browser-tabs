@@ -29,6 +29,10 @@ The mark style whose texts the user writes: nine, one for each shortcut position
 **Custom list**:
 The custom style's texts under **Mark every tab**: one for each tab number from 1 up to as many as the user adds, and optionally one for the window's last visible tab, whatever its number, which wins over that tab's numbered text. A tab not in the list carries no mark.
 
+**Unapplied text**:
+A text of the **Custom style** that the user has typed but that is not yet saved, so no tab shows it. It is applied when the user presses Enter, leaves its field, makes another choice or closes the popup. If saving fails, it stays unapplied.
+_Avoid_: Draft, pending text, dirty text
+
 **Signature**:
 The invisible characters every mark carries so it can be recognised as a mark whatever its style, and never confused with a page's own text that looks the same. A plain superscript digit and space without a signature, as written by earlier versions, still counts as a mark.
 
