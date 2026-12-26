@@ -257,3 +257,65 @@ test('the newest of two choices is shown, whichever is saved first', async () =>
   await popup.writes[0].finish();
   assert.equal(popup.state().style, 'plain');
 });
+
+test('closing saves the unapplied texts of both sets', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  await popup.writes[0].fail();
+  popup.editing.choose({ markEveryTab: true }); // its save never ends
+  popup.editing.typeText(1, 'listed');
+  const { customTexts, customList } = popup.close();
+  assert.deepEqual(customTexts, nineWith('new'));
+  assert.deepEqual(customList, { texts: ['listed'] });
+});
+
+test('nothing is left to save on closing once every text is saved', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  assert.deepEqual(popup.report(), { customTexts: nineWith('new') }, 'the save may not get out in time');
+  await popup.writes[0].finish();
+  assert.deepEqual(popup.report(), {});
+});
+
+test('text changed back while its save is under way is still reported', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  popup.editing.typeText(1, 'a');
+  assert.deepEqual(popup.report(), { customTexts: NINE });
+});
+
+test('a choice that failed is not made when the popup closes', async () => {
+  const popup = await openPopup(custom);
+  popup.failWrites = true;
+  popup.editing.typeText(1, 'new');
+  await popup.editing.choose({ markStyle: 'plain' });
+  assert.deepEqual(popup.close(), { ...custom, customTexts: nineWith('new') });
+});
+
+test('a new connection while an input method is composing repeats the last report', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'n');
+  popup.editing.typeText(1, 'nい', { composing: true });
+  await popup.stopBackground();
+  assert.deepEqual(popup.report(), { customTexts: nineWith('n') });
+});
+
+test('text typed again while two saves are under way is not taken for the first one saved', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  for (const text of ['x', 'y']) {
+    popup.editing.typeText(1, text);
+    popup.editing.applyTexts();
+  }
+  popup.editing.typeText(1, 'x');
+  await popup.writes[0].finish();
+  assert.deepEqual(popup.state().customTexts, nineWith('x'));
+  await popup.writes[1].finish();
+  assert.deepEqual(popup.close().customTexts, nineWith('x'));
+});

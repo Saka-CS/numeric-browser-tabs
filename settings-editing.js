@@ -47,8 +47,19 @@
     const current = () => stored && Object.assign({}, stored, ...saving.map(({ changes }) => changes));
 
     const textsOf = (key) => typed[key] ?? TEXT_SETS[key].saved(current());
-    const typedChange = (key) => ({ [key]: TEXT_SETS[key].clean(textsOf(key)) });
-    const hasUnappliedTexts = (key) => !isSame(typedChange(key)[key], TEXT_SETS[key].saved(current()));
+
+    // The typed texts, as they are to be saved, that differ from those in any of
+    // the given settings, by setting.
+    function typedChanges(...settings) {
+      const changes = {};
+      for (const [key, { saved, clean }] of Object.entries(TEXT_SETS)) {
+        if (!typed[key]) continue;
+        const texts = clean(typed[key]);
+        if (settings.some((given) => !isSame(texts, saved(given)))) changes[key] = texts;
+      }
+      return changes;
+    }
+
     const setInUse = () => (marksEveryTab(current()) ? 'customList' : 'customTexts');
 
     async function read() {
@@ -69,16 +80,17 @@
       try {
         await writeSettings(changes);
         change.isSaved = true;
-        // Text typed since then, if only a space, stays as typed.
-        for (const key of Object.keys(TEXT_SETS)) {
-          if (isSame(typed[key], changes[key])) delete typed[key];
-        }
       } catch {
         if (saving.includes(change)) saving.splice(saving.indexOf(change), 1);
         problem = 'Your choice could not be saved. Try again.';
       }
       // An older change still being saved must not end up over a newer one.
       while (saving[0]?.isSaved) Object.assign(stored, saving.shift().changes);
+      // Text typed since then, if only a space, stays as typed.
+      for (const [key, { saved }] of Object.entries(TEXT_SETS)) {
+        if ([stored, current()].every((settings) => isSame(typed[key], saved(settings)))) delete typed[key];
+      }
+      if (send) report();
       onChange();
       return change.isSaved;
     }
@@ -96,30 +108,35 @@
     }
 
     // Half-typed text only goes to the background, which saves it if the popup
-    // closes before it is applied here. A report is the setting as it is to be
-    // saved, so it says which set of texts it is for. An idle background is stopped
-    // by the browser, ending the connection, so a new one repeats the last report
-    // while something is still unapplied.
+    // closes first. A report is every typed text that storage does not have yet,
+    // as it is to be saved, since a save under way may fail or not get out in
+    // time. An idle background is stopped by the browser, ending the connection, so
+    // a new one repeats the last report unless it was empty. Text an input method
+    // is still composing is not reported.
     let send = null;
-    let reported = null;
+    let reported = {};
+    let isComposing = false;
 
-    function report(key) {
-      reported = { key, change: typedChange(key) };
+    function report() {
+      if (!isComposing) reported = typedChanges(stored, current());
       sendReport();
     }
 
     function sendReport() {
       send ??= connect(() => {
         send = null;
-        if (hasUnappliedTexts(reported.key)) sendReport();
+        if (Object.keys(reported).length > 0) sendReport();
       });
-      send(reported.change);
+      send(reported);
     }
 
     function applyTexts() {
-      const key = setInUse();
-      if (hasUnappliedTexts(key)) save(typedChange(key));
-      typed[key] = typedChange(key)[key];
+      isComposing = false;
+      const changes = typedChanges(current());
+      for (const [key, { clean }] of Object.entries(TEXT_SETS)) {
+        if (typed[key]) typed[key] = clean(typed[key]);
+      }
+      if (Object.keys(changes).length > 0) save(changes);
       onChange();
     }
 
@@ -127,7 +144,8 @@
     // closing the popup would save an earlier report over it.
     function changeList(list) {
       typed.customList = list;
-      report('customList');
+      isComposing = false;
+      report();
       applyTexts();
     }
 
@@ -148,15 +166,16 @@
       },
 
       // The user typed in a field of the set being edited: the one for a shortcut
-      // position or tab number, or 'last' for the list's last-tab text. Text an
-      // input method is still composing is not reported.
+      // position or tab number, or 'last' for the list's last-tab text. `composing`
+      // says an input method is still composing it.
       typeText(field, text, { composing = false } = {}) {
         const key = setInUse();
         const texts = textsOf(key);
         if (key === 'customTexts') typed[key] = texts.with(field - 1, text);
         else if (field === 'last') typed[key] = { ...texts, lastTab: text };
         else typed[key] = { ...texts, texts: texts.texts.with(field - 1, text) };
-        if (!composing) report(key);
+        isComposing = composing;
+        if (!composing) report();
         onChange();
       },
 
