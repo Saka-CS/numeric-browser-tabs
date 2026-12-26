@@ -100,6 +100,11 @@
     return settings?.markEveryTab === true;
   }
 
+  // Whether each window's active tab is marked like any other.
+  function marksActiveTab(settings) {
+    return settings?.markActiveTab === true;
+  }
+
   function presetInUse(settings) {
     return PRESET_MARK_STYLES.find((style) => style.id === settings?.markStyle)
       ?? PRESET_MARK_STYLES[0];
@@ -140,6 +145,7 @@
 
   // The mark style to use for the saved settings, as read from storage:
   // { markStyle: id, markEveryTab: boolean, keepLastTabMark: boolean,
+  // markActiveTab: boolean (see marksActiveTab),
   // customTexts: the custom style's nine texts, customList: its custom list }.
   // Missing or invalid settings give the default.
   function markStyleInUse(settings) {
@@ -183,7 +189,8 @@
   // The placement of each tab of a window, as a Map by tab id in strip order:
   // its shortcut position and the mark to show for it, each null for none.
   // Ctrl+digit skips tabs hidden in a collapsed group, so they get neither and
-  // the visible tabs number among themselves.
+  // the visible tabs number among themselves. The active tab is counted and has
+  // its position, but gets a mark only if the user chose so.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
     const style = markStyleInUse(settings);
     const collapsed = new Set(collapsedGroupIds);
@@ -198,7 +205,8 @@
       }
       number++;
       const position = shortcutPosition(number, visibleCount);
-      const text = style.textForTab({ number, position, isLast: number === visibleCount });
+      const isMarked = !tab.active || marksActiveTab(settings);
+      const text = isMarked ? style.textForTab({ number, position, isLast: number === visibleCount }) : null;
       placements.set(tab.id, { position, mark: markOfText(text) });
     }
     return placements;
@@ -542,7 +550,8 @@
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
     isSleeping, tabUpdateNeedsPosition,
-    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, showsLastTabMark,
+    PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, marksActiveTab,
+    showsLastTabMark,
     customStyleTexts, customList,
     cleanCustomText, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     signedMarkDecision,

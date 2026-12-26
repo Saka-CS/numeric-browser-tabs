@@ -275,6 +275,49 @@ test('the last visible tab gets 9 when collapsed tabs are skipped', () => {
   assert.deepEqual(placements.get(5), { position: 3, mark: `${S}3${S} ` });
 });
 
+// The active tab, marked only if the user chooses so.
+
+test('the active tab has no mark, and the others keep their positions and marks around it', () => {
+  const tabs = plainTabs(4).map((tab) => ({ ...tab, active: tab.id === 2 }));
+  assert.deepEqual([...core.placementsByTabId(tabs, [], { markStyle: 'plain' })], [
+    [0, { position: 1, mark: `${S}1${S} ` }],
+    [1, { position: 2, mark: `${S}2${S} ` }],
+    [2, { position: 3, mark: null }],
+    [3, { position: 4, mark: `${S}4${S} ` }],
+  ]);
+});
+
+test('an active last tab has no mark, whatever the other choices about marks say', () => {
+  const tabs = plainTabs(10).map((tab) => ({ ...tab, active: tab.id === 9 }));
+  const customTexts = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+  for (const settings of [
+    {},
+    { markEveryTab: true },
+    { markEveryTab: true, keepLastTabMark: true },
+    { markStyle: 'custom', customTexts },
+    { markStyle: 'custom', customTexts, markEveryTab: true, customList: { texts: ['x'], lastTab: 'end' } },
+  ]) {
+    assert.deepEqual(
+      core.placementsByTabId(tabs, [], settings).get(9), { position: 9, mark: null }, JSON.stringify(settings));
+  }
+});
+
+test('marking the active tab gives it its mark like any other tab', () => {
+  const tabs = plainTabs(2).map((tab) => ({ ...tab, active: tab.id === 1 }));
+  assert.deepEqual([...core.placementsByTabId(tabs, [], { markStyle: 'plain', markActiveTab: true })], [
+    [0, { position: 1, mark: `${S}1${S} ` }],
+    [1, { position: 2, mark: `${S}2${S} ` }],
+  ]);
+});
+
+test('a missing or invalid option to mark the active tab counts as off', () => {
+  const tabs = [{ id: 1, index: 0, groupId: -1, active: true }];
+  for (const markActiveTab of [undefined, null, false, 0, 1, 'true', 'false', {}, [true]]) {
+    assert.deepEqual(
+      core.placementsByTabId(tabs, [], { markActiveTab }).get(1), { position: 1, mark: null }, JSON.stringify(markActiveTab));
+  }
+});
+
 // Custom style texts, cleaned before they are saved or used.
 
 test('custom text loses signature characters, line breaks and spaces at the ends', () => {

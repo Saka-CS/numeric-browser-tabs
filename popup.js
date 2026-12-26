@@ -1,13 +1,13 @@
 // Toolbar popup (glue): shows the mark styles, the custom style's nine texts and
-// its custom list, and the options for marking every tab, and switches between
-// the Marks and About tabs. Every change goes to the settings editing module,
+// its custom list, and the options for marking every tab and the active tab, and
+// switches between the Marks and About tabs. Every change goes to the settings editing module,
 // which decides what to save, and the popup shows the module's state. It never
 // messages browser tabs: the background reacts to the saved settings changing.
 'use strict';
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleById, marksEveryTab, showsLastTabMark, cleanCustomText,
+  markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, cleanCustomText,
 } = globalThis.NumericTabsCore;
 
 const editing = globalThis.NumericTabsSettingsEditing.createSettingsEditing({
@@ -32,6 +32,7 @@ const everyTabHint = document.getElementById('every-tab-hint');
 const everyTabBox = document.getElementById('mark-every-tab');
 const keepLast = document.getElementById('keep-last');
 const keepLastBox = document.getElementById('keep-last-tab-mark');
+const activeTabBox = document.getElementById('mark-active-tab');
 const problem = document.getElementById('problem');
 
 document.getElementById('limit').textContent =
@@ -251,6 +252,7 @@ function show() {
     : 'Marks tabs without a shortcut too, by their tab number.';
   keepLast.hidden = !everyTab || isCustom;
   keepLastBox.checked = showsLastTabMark(settings);
+  activeTabBox.checked = marksActiveTab(settings);
   document.getElementById('second-example').textContent = secondExample(settings).heading;
   for (const { id } of MARK_STYLES) showExamples(id, state);
   problem.textContent = state.problem;
@@ -263,6 +265,7 @@ show();
 styles.addEventListener('change', ({ target }) => editing.choose({ markStyle: target.value }));
 everyTabBox.addEventListener('change', () => editing.choose({ markEveryTab: everyTabBox.checked }));
 keepLastBox.addEventListener('change', () => editing.choose({ keepLastTabMark: keepLastBox.checked }));
+activeTabBox.addEventListener('change', () => editing.choose({ markActiveTab: activeTabBox.checked }));
 
 // The custom style's area also holds buttons, which have no field name.
 const isTextField = (target) => target.dataset.field !== undefined;

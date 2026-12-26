@@ -28,8 +28,8 @@ inside its page.
 
 The extension saves only your settings: the mark style you choose, the texts of
 your custom style if you make one (the nine texts and the list for every tab,
-with the last tab's own text if you add it), whether to mark every tab, and
-whether the last tab then keeps its Ctrl+9 mark.
+with the last tab's own text if you add it), whether to mark every tab, whether
+the last tab then keeps its Ctrl+9 mark, and whether to mark the active tab.
 They are kept in your browser's extension storage on this device and not synced.
 It uses all other data in memory while it runs.
 
@@ -38,8 +38,9 @@ titles and names the extension has changed, and may sync them if you use browser
 sync.
 
 The mark can still be saved in two places the extension cannot clean: a shortcut
-made with "Create shortcut…", and a site added to Brave's sidebar. You can rename
-both yourself; replace the whole name, because a mark has invisible characters.
+made with "Create shortcut…", and a site added to Brave's sidebar. Both save the
+active tab's title, so this happens only while you choose to mark the active tab.
+You can rename both yourself; replace the whole name, because a mark has invisible characters.
 
 ## Sharing
 

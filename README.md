@@ -42,6 +42,12 @@ marked in any style but Custom and also off by default, puts `⑨` back on the l
 tab, so 12 tabs show `① … ⑧ ⑨ ⑩ ⑪ ⑨`. With 9 tabs or fewer it makes no
 difference.
 
+**Mark the active tab**, below those and off by default, marks the tab you are on
+too. While it is off, each window's active tab shows its title without a mark, and
+the other tabs keep their numbers: with tab 3 active, tabs 1 to 4 show
+`① GitHub`, `② Docs`, `Mail`, `④ News`. This holds in every mark style, for the
+last tab too.
+
 The shortcuts themselves do not change: Ctrl+1 to Ctrl+8 select tabs 1–8, Ctrl+9
 selects the last tab, and the tabs between have none. Tabs in a collapsed group
 are not marked or counted. Circled uses plain numbers from 51.
@@ -64,7 +70,8 @@ separately: turning the option off brings your nine texts back.
 The mark is part of the page's title, so anything that saves the title can save
 the mark. The extension keeps it out of history, bookmarks, the Reading list and
 the names of installed apps. It cannot clean these, because no extension can
-change them once saved:
+change them once saved. Both save the active tab's title, so they get the mark only
+while **Mark the active tab** is on:
 
 - **Save and share → Create shortcut…** names the shortcut after the marked title.
   Type the name over in the dialog.
@@ -125,7 +132,7 @@ displays, is checked by hand.
   and via `require` in Node.
 - `background.js`: service worker; answers "what is my shortcut position?" with
   the position and the mark to show, and pushes both when tabs open, close,
-  move or change windows, and to every tab when a saved setting changes;
+  move, change windows or become active, and to every tab when a saved setting changes;
   saves unapplied custom text when the popup closes;
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload, browser start-up and being turned on; strips the mark

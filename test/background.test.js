@@ -84,6 +84,7 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
       },
       sendMessage: async (tabId, message) => { sent.push({ tabId, ...plain(message) }); },
       onCreated: event('tabs.onCreated'), onRemoved: event('tabs.onRemoved'), onMoved: event('tabs.onMoved'),
+      onActivated: event('tabs.onActivated'),
       onDetached: unusedEvent(), onAttached: unusedEvent(), onUpdated: event('tabs.onUpdated'),
     },
     tabGroups: {
@@ -159,6 +160,11 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
       const group = groups.find((candidate) => candidate.id === id);
       group.collapsed = collapsed;
       fire('tabGroups.onUpdated', group);
+    },
+    // The user switching to a tab of a window.
+    activate({ id, windowId }) {
+      for (const tab of openTabs) if (tab.windowId === windowId) tab.active = tab.id === id;
+      fire('tabs.onActivated', { tabId: id, windowId });
     },
     breakStorage() {
       storageFails = true;
@@ -975,4 +981,37 @@ test('a browser without a Reading list still gets marks', async () => {
   browser.fire('runtime.onInstalled');
   await browser.settle();
   assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
+});
+
+// The active tab, marked only if the user chooses so.
+
+test('switching tabs takes the mark off the tab switched to and gives it back to the one left, in that window only', async () => {
+  const window1 = tabsOfWindow(1, 3);
+  const window2 = tabsOfWindow(2, 2);
+  const browser = loadBackground([...window1, ...window2], { settings: { markStyle: 'plain' } });
+  browser.activate(window1[0]);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, window1), [[1, null], [2, '2'], [3, '3']]);
+
+  browser.activate(window1[2]);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, window1), [[1, '1'], [2, '2'], [3, null]]);
+  assert.ok(browser.sent.every(({ tabId }) => tabId < 200), 'the other window is left alone');
+});
+
+test('changing the option to mark the active tab re-marks the active tab of every window', async () => {
+  const window1 = tabsOfWindow(1, 2).map((tab) => ({ ...tab, active: tab.index === 1 }));
+  const window2 = tabsOfWindow(2, 2).map((tab) => ({ ...tab, active: tab.index === 0 }));
+  const browser = loadBackground([...window1, ...window2], { settings: { markStyle: 'plain' } });
+  assert.deepEqual(await browser.ask(window1[1]), { position: 2, mark: null });
+
+  browser.save('markActiveTab', true);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, window1), [[1, '1'], [2, '2']]);
+  assert.deepEqual(lastSent(browser, window2), [[1, '1'], [2, '2']]);
+
+  browser.save('markActiveTab', false);
+  await browser.settle();
+  assert.deepEqual(lastSent(browser, window1), [[1, '1'], [2, null]]);
+  assert.deepEqual(lastSent(browser, window2), [[1, null], [2, '2']]);
 });

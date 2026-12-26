@@ -115,6 +115,9 @@ chrome.tabs.onRemoved.addListener((tabId, { windowId, isWindowClosing }) => {
 chrome.tabs.onMoved.addListener((tabId, { windowId }) => refreshShortcutPositions(windowId));
 chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => refreshShortcutPositions(oldWindowId));
 chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => refreshShortcutPositions(newWindowId));
+// Switching tabs moves no one, but the active tab may go without a mark, so the
+// one left and the one switched to can both change.
+chrome.tabs.onActivated.addListener(({ windowId }) => refreshShortcutPositions(windowId));
 // Finished loading, or woke from sleep: only that tab needs its position.
 // Grouping or ungrouping a tab changes whether it counts, so it moves everyone.
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {

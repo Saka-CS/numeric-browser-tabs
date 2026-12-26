@@ -13,7 +13,14 @@ A tab's count among the window's visible tabs: 1, 2, 3 and so on, with no upper 
 _Avoid_: Place, index, position
 
 **Mark every tab**:
-The user's choice, off by default, to mark tabs by their **Tab number** rather than only those with a **Shortcut position**. In a preset style every visible tab is then marked, and the last tab shows its tab number unless the user keeps the **Last-tab mark** on it. In the **Custom style** the **Custom list** decides which tabs are marked.
+The user's choice, off by default, to mark tabs by their **Tab number** rather than only those with a **Shortcut position**. In a preset style every visible tab is then marked (the **Active tab** only under **Mark the active tab**), and the last tab shows its tab number unless the user keeps the **Last-tab mark** on it. In the **Custom style** the **Custom list** decides which tabs are marked.
+
+**Active tab**:
+The one selected tab of a window, whether or not that window has the focus, so every window has its own. In split view it is the pane last used; of several selected tabs, only one is active.
+_Avoid_: Current tab, focused tab, selected tab
+
+**Mark the active tab**:
+The user's choice, off by default, to let each window's **Active tab** carry a **Mark** like any other tab. While it is off, the active tab carries none, whatever the other choices about marks say. It still keeps its **Shortcut position** and **Tab number**, so the marks around it show a gap rather than shifting, and it is marked again as soon as another tab becomes active.
 
 **Mark**:
 The text the current **Mark style** gives a tab's shortcut position (or its **Tab number**, under **Mark every tab**), followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab the mark style gives no text, or a blank one, carries none. Without **Mark every tab**, that includes every tab without a shortcut position.
