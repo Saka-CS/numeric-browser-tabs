@@ -117,9 +117,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') return refreshAllWindows();
 });
 
-// Closing the popup applies unapplied custom text, as leaving its field does. A closing popup may be gone before its own save gets out, so it reports
-// that text over a connection, and the last report is saved when that ends. A
-// report is the settings to save: customTexts, customList, both or neither.
+// Closing the popup applies unapplied custom text, as leaving its field does. A
+// closing popup may be gone before its own save gets out, so it reports that text
+// over a connection, and the last report is saved when that ends. A report is the
+// settings to save: customTexts, customList, both or neither.
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'popup') return;
   let typed = null;
