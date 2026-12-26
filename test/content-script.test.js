@@ -783,7 +783,9 @@ test('a custom text with control characters in it stays on the tab', () => {
   const texts = ['a\u0001b', 'a \u001f b', 'a\u007fb', '\u0000a\u001b[1mb', 'a\u000bb', '\ta\u0002\r\n'];
   for (const text of texts) {
     const { page, browser, settle, context } = loadPage({ title: 'Feed' });
-    const mark = context.NumericTabsCore.markFor([context.NumericTabsCore.cleanCustomText(text)], 1);
+    const settings = { markStyle: 'custom', customTexts: [text, ...Array(8).fill('')] };
+    const tabs = [{ id: 1, index: 0, groupId: -1 }];
+    const { mark } = context.NumericTabsCore.placementsByTabId(tabs, [], settings).get(1);
     browser.releaseNext(1, mark);
     settle();
     assert.equal(page.title, `${mark}Feed`, JSON.stringify(text));

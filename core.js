@@ -208,12 +208,6 @@
     return text ? SIGNATURE + text + SIGNATURE + ' ' : null;
   }
 
-  // The mark a style's texts give a shortcut position, or null for a tab
-  // without a position or a position whose text is blank.
-  function markFor(texts, position) {
-    return markOfText(texts[position - 1]);
-  }
-
   // What to tell each tab of a window, as a Map by tab id: its shortcut
   // position and the mark to show for it, each null for none.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
@@ -565,10 +559,10 @@
 
   const api = {
     LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
-    shortcutPositionsForWindow, tabNumbersByTabId, shortcutPositionsByTabId, isSleeping, tabUpdateNeedsPosition,
+    isSleeping, tabUpdateNeedsPosition,
     PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, showsLastTabMark,
     customStyleTexts, customList,
-    cleanCustomText, markFor, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
+    cleanCustomText, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
     bookmarkRenameDecision,
     createContestTracker, historyPaddingTitles,
   };

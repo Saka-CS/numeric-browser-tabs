@@ -19,6 +19,9 @@ The user's choice, off by default, to mark tabs by their **Tab number** rather t
 The text the current **Mark style** gives a tab's shortcut position (or its **Tab number**, under **Mark every tab**), followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab the mark style gives no text, or a blank one, carries none. Without **Mark every tab**, that includes every tab without a shortcut position.
 _Avoid_: Badge, prefix, label, number, marker
 
+**Placement**:
+A tab's **Shortcut position** and the **Mark** to show for it, always decided and sent together. Either can be absent.
+
 **Mark style**:
 The user's choice of what marks look like: one text for each shortcut position 1–9, and under **Mark every tab** the texts for tab numbers too. One style applies to every tab at a time. It is either a preset, or the **Custom style**.
 _Avoid_: Theme, format, marker type

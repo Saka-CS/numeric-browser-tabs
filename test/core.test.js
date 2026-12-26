@@ -19,30 +19,54 @@ test('core exposes createTabTitle and no longer exports the split title modules'
   assert.equal(core.createHistoryPaddingController, undefined);
 });
 
-test('a window with 3 tabs gives shortcut positions 1, 2, 3', () => {
-  assert.deepEqual(core.shortcutPositionsForWindow(3), [1, 2, 3]);
-});
-
-test('a window with 12 tabs marks 1-8, nothing for tabs 9-11, and 9 on the last tab', () => {
-  assert.deepEqual(core.shortcutPositionsForWindow(12),
-    [1, 2, 3, 4, 5, 6, 7, 8, null, null, null, 9]);
-});
-
-for (const [count, expected] of [
-  [0, []],
-  [1, [1]],
-  [8, [1, 2, 3, 4, 5, 6, 7, 8]],
-  [9, [1, 2, 3, 4, 5, 6, 7, 8, 9]],
-  [10, [1, 2, 3, 4, 5, 6, 7, 8, null, 9]],
-]) {
-  test(`a window with ${count} tabs gives shortcut positions [${expected}]`, () => {
-    assert.deepEqual(core.shortcutPositionsForWindow(count), expected);
-  });
-}
-
 // The Signature, spelled out here rather than taken from the core: an
 // invisible separator on each side of the mark's text (ADR-0002).
 const S = '\u2063';
+
+// Tabs in strip order, in no group, with their indexes as ids.
+const plainTabs = (count) => Array.from({ length: count }, (_, i) => ({ id: i, index: i, groupId: -1 }));
+
+// The marks of a window of 9 such tabs, in strip order.
+const marksOfNineTabs = (settings) =>
+  [...core.placementsByTabId(plainTabs(9), [], settings).values()].map(({ mark }) => mark);
+
+// Each tab's shortcut position and mark text in the plain style, spelled out.
+const FIRST_8 = [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']];
+const NONE = [null, null];
+const LAST = [9, '9'];
+
+for (const [count, expected] of [
+  [0, []],
+  [1, [[1, '1']]],
+  [3, [[1, '1'], [2, '2'], [3, '3']]],
+  [8, FIRST_8],
+  [9, [...FIRST_8, LAST]],
+  [10, [...FIRST_8, NONE, LAST]],
+  [12, [...FIRST_8, NONE, NONE, NONE, LAST]],
+  [13, [...FIRST_8, NONE, NONE, NONE, NONE, LAST]],
+]) {
+  test(`a window with ${count} tabs gives shortcut positions [${expected.map(([position]) => position)}], each with its mark`, () => {
+    assert.deepEqual(
+      [...core.placementsByTabId(plainTabs(count), [], { markStyle: 'plain' })],
+      expected.map(([position, text], id) => [id, { position, mark: text && `${S}${text}${S} ` }]),
+    );
+  });
+}
+
+test('tabs given out of order are placed by their index in the strip', () => {
+  const tabs = [
+    { id: 10, index: 2, groupId: -1 },
+    { id: 11, index: 0, groupId: -1 },
+    { id: 12, index: 3, groupId: -1 },
+    { id: 13, index: 1, groupId: -1 },
+  ];
+  assert.deepEqual([...core.placementsByTabId(tabs, [], { markStyle: 'plain' })], [
+    [11, { position: 1, mark: `${S}1${S} ` }],
+    [13, { position: 2, mark: `${S}2${S} ` }],
+    [10, { position: 3, mark: `${S}3${S} ` }],
+    [12, { position: 4, mark: `${S}4${S} ` }],
+  ]);
+});
 
 // The texts the style in use gives the shortcut positions 1-9, in a window of 9.
 function textsInUse(settings) {
@@ -52,10 +76,7 @@ function textsInUse(settings) {
 
 test('the default style gives each shortcut position its circled digit, signed and followed by one space', () => {
   const texts = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
-  assert.deepEqual(
-    texts.map((_, i) => core.markFor(textsInUse({}), i + 1)),
-    texts.map((text) => `\u2063${text}\u2063 `),
-  );
+  assert.deepEqual(marksOfNineTabs({}), texts.map((text) => `\u2063${text}\u2063 `));
 });
 
 // The five presets, spelled out from the spec, by the id saved for each.
@@ -120,10 +141,11 @@ test('a tab without a shortcut position has no mark', () => {
 });
 
 test('a mark is the text its style gives the position, whatever the text', () => {
-  const style = ['one', '2.', '[3]', '④', '👩‍💻', 'a b', '7', '8', 'last'];
-  assert.equal(core.markFor(style, 1), `${S}one${S} `);
-  assert.equal(core.markFor(style, 5), `${S}👩‍💻${S} `);
-  assert.equal(core.markFor(style, 9), `${S}last${S} `);
+  const customTexts = ['one', '2.', '[3]', '④', '👩‍💻', 'a b', '7', '8', 'last'];
+  assert.deepEqual(
+    marksOfNineTabs({ markStyle: 'custom', customTexts }),
+    customTexts.map((text) => `${S}${text}${S} `),
+  );
 });
 
 test('a marked title is the mark before the own title', () => {
@@ -199,30 +221,6 @@ test('a renamed bookmark loses a signed mark only', () => {
   }
 });
 
-const positionsOf = (tabs, collapsedGroupIds) =>
-  core.shortcutPositionsByTabId(core.tabNumbersByTabId(tabs, collapsedGroupIds));
-
-// A tab's shortcut position, from its place among its window's visible tabs.
-function positionsOfPlainTabs(count) {
-  const tabs = Array.from({ length: count }, (_, i) => ({ id: i, index: i, groupId: -1 }));
-  return positionsOf(tabs, []);
-}
-
-test('a tab dragged out into a new window becomes 1', () => {
-  assert.equal(positionsOfPlainTabs(1).get(0), 1);
-});
-
-test('a tab moved to 12 of a 13-tab window has no shortcut position; the last tab keeps 9', () => {
-  const positions = positionsOfPlainTabs(13);
-  assert.equal(positions.get(11), null);
-  assert.equal(positions.get(12), 9);
-});
-
-test('growing a window from 8 to 9 tabs gives the last tab 9', () => {
-  assert.equal(positionsOfPlainTabs(8).get(7), 8);
-  assert.equal(positionsOfPlainTabs(9).get(8), 9);
-});
-
 // Sleeping tabs are never woken: no injection into them.
 
 test('a discarded or unloaded tab is sleeping; a loaded or loading tab is not', () => {
@@ -246,28 +244,35 @@ test('title, favicon, loading-started and going-to-sleep updates send nothing', 
   assert.equal(core.tabUpdateNeedsPosition({ discarded: true }), false);
 });
 
-test('tabs in a collapsed group carry no position and are not counted', () => {
+test('tabs in a collapsed group carry no position or mark and are not counted', () => {
   const tabs = [
     { id: 10, index: 0, groupId: -1 },
     { id: 11, index: 1, groupId: 5 },
     { id: 12, index: 2, groupId: 5 },
     { id: 13, index: 3, groupId: -1 },
   ];
-  const positions = positionsOf(tabs, [5]);
-  assert.deepEqual([...positions], [[10, 1], [11, null], [12, null], [13, 2]]);
+  assert.deepEqual([...core.placementsByTabId(tabs, [5], { markStyle: 'plain' })], [
+    [10, { position: 1, mark: `${S}1${S} ` }],
+    [11, { position: null, mark: null }],
+    [12, { position: null, mark: null }],
+    [13, { position: 2, mark: `${S}2${S} ` }],
+  ]);
 });
 
 test('tabs in an expanded group are counted like any other', () => {
   const tabs = [{ id: 1, index: 0, groupId: 5 }, { id: 2, index: 1, groupId: -1 }];
-  assert.deepEqual([...positionsOf(tabs, [])], [[1, 1], [2, 2]]);
+  assert.deepEqual([...core.placementsByTabId(tabs, [], { markStyle: 'plain' })], [
+    [1, { position: 1, mark: `${S}1${S} ` }],
+    [2, { position: 2, mark: `${S}2${S} ` }],
+  ]);
 });
 
 test('the last visible tab gets 9 when collapsed tabs are skipped', () => {
-  const tabs = Array.from({ length: 12 }, (_, i) => ({ id: i, index: i, groupId: i >= 2 && i < 5 ? 7 : -1 }));
-  const positions = positionsOf(tabs, [7]);
-  assert.equal(positions.get(11), 9);
-  assert.equal(positions.get(3), null);
-  assert.equal(positions.get(5), 3);
+  const tabs = plainTabs(12).map((tab) => (tab.id >= 2 && tab.id < 5 ? { ...tab, groupId: 7 } : tab));
+  const placements = core.placementsByTabId(tabs, [7], { markStyle: 'plain' });
+  assert.deepEqual(placements.get(11), { position: 9, mark: `${S}9${S} ` });
+  assert.deepEqual(placements.get(3), { position: null, mark: null });
+  assert.deepEqual(placements.get(5), { position: 3, mark: `${S}3${S} ` });
 });
 
 // Custom style texts, cleaned before they are saved or used.
@@ -349,9 +354,8 @@ test('saved custom texts do not matter while a preset is in use', () => {
 });
 
 test('a blank text gives its position no mark, and the others keep theirs', () => {
-  assert.equal(core.markFor(OWN_TEXTS, 1), `${S}one${S} `);
-  assert.equal(core.markFor(OWN_TEXTS, 2), null);
-  assert.equal(core.markFor(OWN_TEXTS, 3), `${S}🔥${S} `);
+  const [first, second, third] = marksOfNineTabs({ markStyle: 'custom', customTexts: OWN_TEXTS });
+  assert.deepEqual([first, second, third], [`${S}one${S} `, null, `${S}🔥${S} `]);
 });
 
 test('the custom style starts from the preset in use until it has been saved', () => {
