@@ -200,7 +200,7 @@ test('marking an already-marked title never stacks marks, whatever the old style
   }
 });
 
-test('a saved name loses a signed mark only', () => {
+test('a saved name loses only a leading mark', () => {
   assert.equal(core.savedNameDecision(`${S}[1]${S} GitHub`), 'GitHub');
   assert.equal(core.savedNameDecision(`${S}1.${S}`), '');
   for (const title of ['GitHub', '¹ Notes', '1. Introduction', `${S}1 Docs`, `Docs ${S}1${S} more`, '']) {

@@ -736,8 +736,9 @@ test('the kept last-tab mark goes to the last visible tab, just before a collaps
   assert.deepEqual(lastSent(browser, tabs), [...first10, [null, '11'], [null, '12'], [9, '9']]);
 });
 
-// Every new bookmark loses a leading mark, matching tab or not (issue #9):
-// synced and imported ones included.
+// New bookmarks (ADR-0001): each loses a leading mark, matching tab or not
+// (issue #9), synced and imported ones included.
+
 test('a new bookmark with no mark is left alone', async () => {
   const browser = loadBackground([]);
   const id = browser.create('Notes', 'https://notes.example.com/');
@@ -768,8 +769,6 @@ test('many marked bookmarks created at once all lose their marks', async () => {
   await browser.settle();
   ids.forEach((id, i) => assert.equal(browser.titleOf(id), `Synced ${i}`));
 });
-
-// Signed marks (ADR-0002).
 
 test('a new bookmark loses a signed mark in any style, matching tab or not', async () => {
   for (const text of ['¹', '1', '1.', '[1]', '①', '👩‍💻']) {
@@ -841,7 +840,7 @@ test('bookmarks lose a mark from an earlier custom text no longer in use', async
   assert.equal(browser.titleOf(renamed), 'My example');
 });
 
-test('a rename to an unsigned mark, or to a real name that looks like one, is left alone', async () => {
+test('a rename to a name that only looks like a mark is left alone', async () => {
   const url = 'https://example.com/';
   for (const name of ['¹ Notes', '1. Introduction', '[1] Notes', '① Notes']) {
     // The tab shows the very same name, which no longer makes a difference.
