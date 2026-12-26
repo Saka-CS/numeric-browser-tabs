@@ -7,39 +7,11 @@
   const LAST_TAB_POSITION = 9;
   const MARKED_BY_INDEX = 8; // tabs 1-8 are reached by their index
 
-  // Shortcut position (1-9) for each tab index, or null where no Ctrl+digit
-  // reaches the tab. Positions are raw tab indexes, so unmarkable tabs count.
-  function shortcutPositionsForWindow(tabCount) {
-    const positions = [];
-    for (let index = 0; index < tabCount; index++) {
-      if (index < MARKED_BY_INDEX) {
-        positions.push(index + 1);
-      } else if (index === tabCount - 1) {
-        positions.push(LAST_TAB_POSITION);
-      } else {
-        positions.push(null);
-      }
-    }
-    return positions;
-  }
-
-  // Tab number (or null) for each tab of a window, as a Map by tab id in strip
-  // order. Ctrl+digit skips tabs hidden in a collapsed group, so they are left
-  // out of the count and the visible tabs number among themselves.
-  function tabNumbersByTabId(tabs, collapsedGroupIds) {
-    const collapsed = new Set(collapsedGroupIds);
-    const ordered = [...tabs].sort((a, b) => a.index - b.index);
-    let count = 0;
-    return new Map(ordered.map((tab) => [tab.id, collapsed.has(tab.groupId) ? null : ++count]));
-  }
-
-  // Shortcut position (or null) for each tab of a window, as a Map by tab id,
-  // from their tab numbers. Hidden tabs have neither.
-  function shortcutPositionsByTabId(tabNumbers) {
-    const visibleCount = [...tabNumbers.values()].filter((number) => number !== null).length;
-    const positions = shortcutPositionsForWindow(visibleCount);
-    return new Map([...tabNumbers].map(
-      ([tabId, number]) => [tabId, number === null ? null : positions[number - 1]]));
+  // The shortcut position (1-9) of the visible tab with a given tab number, or
+  // null where no Ctrl+digit reaches it. Unmarkable tabs count like any other.
+  function shortcutPosition(number, visibleCount) {
+    if (number <= MARKED_BY_INDEX) return number;
+    return number === visibleCount ? LAST_TAB_POSITION : null;
   }
 
   // A sleeping tab is never woken just to be marked.
@@ -208,17 +180,26 @@
     return text ? SIGNATURE + text + SIGNATURE + ' ' : null;
   }
 
-  // What to tell each tab of a window, as a Map by tab id: its shortcut
-  // position and the mark to show for it, each null for none.
+  // The placement of each tab of a window, as a Map by tab id in strip order:
+  // its shortcut position and the mark to show for it, each null for none.
+  // Ctrl+digit skips tabs hidden in a collapsed group, so they get neither and
+  // the visible tabs number among themselves.
   function placementsByTabId(tabs, collapsedGroupIds, settings) {
     const style = markStyleInUse(settings);
-    const numbers = tabNumbersByTabId(tabs, collapsedGroupIds);
-    const lastNumber = Math.max(...numbers.values());
+    const collapsed = new Set(collapsedGroupIds);
+    const isHidden = (tab) => collapsed.has(tab.groupId);
+    const visibleCount = tabs.filter((tab) => !isHidden(tab)).length;
     const placements = new Map();
-    for (const [tabId, position] of shortcutPositionsByTabId(numbers)) {
-      const number = numbers.get(tabId);
-      const text = style.textForTab({ number, position, isLast: number === lastNumber });
-      placements.set(tabId, { position, mark: markOfText(text) });
+    let number = 0;
+    for (const tab of [...tabs].sort((a, b) => a.index - b.index)) {
+      if (isHidden(tab)) {
+        placements.set(tab.id, { position: null, mark: null });
+        continue;
+      }
+      number++;
+      const position = shortcutPosition(number, visibleCount);
+      const text = style.textForTab({ number, position, isLast: number === visibleCount });
+      placements.set(tab.id, { position, mark: markOfText(text) });
     }
     return placements;
   }
