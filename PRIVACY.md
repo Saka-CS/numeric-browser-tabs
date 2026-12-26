@@ -1,6 +1,6 @@
 # Privacy policy: Numeric Browser Tabs
 
-Effective 24 December 2026
+Effective 26 December 2026
 
 Numeric Browser Tabs puts a mark before each tab's title to show which
 Ctrl+digit shortcut selects it. The mark is a number or any text you choose.

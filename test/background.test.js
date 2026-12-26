@@ -1015,3 +1015,11 @@ test('changing the option to mark the active tab re-marks the active tab of ever
   assert.deepEqual(lastSent(browser, window1), [[1, '1'], [2, null]]);
   assert.deepEqual(lastSent(browser, window2), [[1, null], [2, '2']]);
 });
+
+test('the active tab has no mark when the saved settings cannot be read', async () => {
+  const [tab] = tabsOfWindow(1, 1).map((only) => ({ ...only, active: true }));
+  const browser = loadBackground([tab], { settings: { markActiveTab: true } });
+  assert.deepEqual(await browser.ask(tab), { position: 1, mark: '\u2063①\u2063 ' });
+  browser.breakStorage();
+  assert.deepEqual(await browser.ask(tab), { position: 1, mark: null });
+});

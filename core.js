@@ -110,8 +110,8 @@
       ?? PRESET_MARK_STYLES[0];
   }
 
-  // Whether the window's last tab, when it is the 9th or later, shows the
-  // last-tab mark. While every tab is marked, only a preset can keep it: the
+  // Whether the window's last tab, when it is the 9th or later and is marked at
+  // all, shows the last-tab mark. While every tab is marked, only a preset can keep it: the
   // custom list has its own text for the last tab.
   function showsLastTabMark(settings) {
     return !marksEveryTab(settings)
