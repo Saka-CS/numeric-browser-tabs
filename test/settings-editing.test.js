@@ -453,3 +453,29 @@ test('a pause made with the keyboard shortcut wins over settings read before it'
   await popup.reads[0].finish();
   assert.equal(popup.state().settings.paused, true);
 });
+
+test('the keyboard shortcut pressed before a pause has finished saving wins over it', async () => {
+  const popup = await openPopup();
+  popup.holdWrites();
+  popup.editing.choose({ paused: true });
+  await popup.settle();
+  // Storage says so for both writes before the popup hears that its own is done.
+  popup.editing.settingsChanged({ paused: true });
+  popup.editing.settingsChanged({ paused: false });
+  assert.equal(popup.state().settings.paused, false);
+  await popup.writes[0].finish();
+  assert.equal(popup.state().settings.paused, false);
+});
+
+test('storage saying an older choice was saved does not undo a newer one', async () => {
+  const popup = await openPopup();
+  popup.holdWrites();
+  popup.editing.choose({ paused: true });
+  popup.editing.choose({ paused: false });
+  await popup.settle();
+  popup.editing.settingsChanged({ paused: true });
+  assert.equal(popup.state().settings.paused, false);
+  await popup.writes[0].finish();
+  await popup.writes[1].finish();
+  assert.equal(popup.state().settings.paused, false);
+});

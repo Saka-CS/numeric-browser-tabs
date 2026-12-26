@@ -23,7 +23,7 @@ _Avoid_: Current tab, focused tab, selected tab
 The user's choice, off by default, to let each window's **Active tab** carry a **Mark** like any other tab. While it is off, the active tab carries none, whatever the other choices about marks say. It still keeps its **Shortcut position** and **Tab number**, so the marks around it show a gap rather than shifting, and it is marked again as soon as another tab becomes active.
 
 **Mark**:
-The text the current **Mark style** gives a tab's shortcut position (or its **Tab number**, under **Mark every tab**), followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab the mark style gives no text, or a blank one, carries none, and neither does the **Active tab** unless the user chose to **Mark the active tab**. While marks are **Paused**, no tab is given one. Without **Mark every tab**, that includes every tab without a shortcut position.
+The text the current **Mark style** gives a tab's shortcut position (or its **Tab number**, under **Mark every tab**), followed by one normal space, prepended to its title (`① GitHub`). A tab carries at most one mark; a tab the mark style gives no text, or a blank one, carries none, and neither does the **Active tab** unless the user chose to **Mark the active tab**. Without **Mark every tab**, that includes every tab without a shortcut position. While marks are **Paused**, no tab is given one.
 _Avoid_: Badge, prefix, label, number, marker
 
 **Paused**:

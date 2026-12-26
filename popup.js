@@ -1,9 +1,10 @@
 // Toolbar popup (glue): shows the mark styles, the custom style's nine texts and
 // its custom list, the options for marking every tab and the active tab, and the
-// pause switch with its keyboard shortcut, and
-// switches between the Marks and About tabs. Every change goes to the settings editing module,
-// which decides what to save, and the popup shows the module's state. It never
-// messages browser tabs: the background reacts to the saved settings changing.
+// pause switch with its key, and switches between the Marks and About tabs. Every
+// change goes to the settings editing module, which decides what to save, and the
+// popup shows the module's state. A pause made with the keyboard shortcut is passed
+// to it too. The popup never messages browser tabs: the background reacts to the
+// saved settings changing.
 'use strict';
 
 const {

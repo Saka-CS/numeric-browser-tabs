@@ -13,7 +13,7 @@ const {
   signedMarkDecision, isPaused,
 } = self.NumericTabsCore;
 
-// The settings the user chose in the popup, or none when they cannot be read,
+// The settings the user chose, or none when they cannot be read,
 // which gives the defaults. Marks must never depend on storage working.
 async function savedSettings() {
   return chrome.storage.local.get().catch(() => ({}));
@@ -131,7 +131,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 // Collapsing or expanding a group hides or reveals its tabs, shifting everyone.
 chrome.tabGroups.onUpdated.addListener((group) => refreshShortcutPositions(group.windowId));
 
-// The popup saved a setting: re-mark every tab in every window. Sleeping tabs
+// A setting was saved, by the popup or the keyboard shortcut: re-mark every tab in every window. Sleeping tabs
 // are not woken by a message; they ask when they wake.
 async function refreshAllWindows() {
   const tabs = await chrome.tabs.query({});
@@ -143,8 +143,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // The toolbar button is grey and says so while paused, so a forgotten pause does
-// not look like a broken extension.
-async function showPauseOnToolbar() {
+// not look like a broken extension. Icons take time to load, so changes are shown
+// one at a time, or an older one could load last and stay.
+let showing = Promise.resolve();
+
+function showPauseOnToolbar() {
+  showing = showing.then(updateToolbar);
+  return showing;
+}
+
+async function updateToolbar() {
   const paused = isPaused(await savedSettings());
   const name = paused ? 'icon-paused' : 'icon';
   await Promise.all([

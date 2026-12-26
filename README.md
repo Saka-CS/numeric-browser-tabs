@@ -104,7 +104,7 @@ until you install it again.
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
-The popup's **About** tab says what data is used and shows the license and
+The popup's **About** tab says what the extension does and what data it uses, and shows the license and
 version, with links to the [privacy policy](PRIVACY.md), the issue tracker, the
 license and the source code.
 
@@ -163,14 +163,15 @@ displays, is checked by hand.
   entries lose a signed mark too, when they are added or changed, and all at once
   on install, update and being turned on.
 - `settings-editing.js`: what happens to the settings as the user changes them in
-  the popup, without the DOM or browser APIs: what is saved and when, what a
+  the popup, or outside it while it is open, without the DOM or browser APIs: what is saved and when, what a
   failed save undoes, what the custom texts and the custom list start as, and what
   to report so that unapplied text survives the popup closing. Loaded by the popup,
   and via `require` in Node.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
   About tabs. It passes what the user does to `settings-editing.js` and shows the
   state that gives back; `background.js` sees the saved settings change and
-  re-marks every tab. Unapplied text is reported to `background.js`, which saves
+  re-marks every tab. It passes on a pause made with the keyboard shortcut, and
+  shows the key the browser has for it. Unapplied text is reported to `background.js`, which saves
   it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title

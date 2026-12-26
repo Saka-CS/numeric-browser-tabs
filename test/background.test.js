@@ -79,7 +79,11 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
     },
     commands: { onCommand: event('commands.onCommand') },
     action: {
-      setIcon: async ({ path: paths }) => { toolbar.icons = plain(paths); },
+      // The browser loads the images first, and the grey ones here take longer.
+      setIcon: async ({ path: paths }) => {
+        for (let i = 0; i < (paths[16].includes('paused') ? 50 : 1); i++) await null;
+        toolbar.icons = plain(paths);
+      },
       setTitle: async ({ title }) => { toolbar.title = title; },
     },
     tabs: {
@@ -1085,6 +1089,15 @@ test('the toolbar button turns grey and says so while paused', async () => {
   assert.deepEqual(browser.toolbar, { icons: GREY_ICONS, title: 'Numeric Browser Tabs (paused)' });
   browser.save('paused', false);
   await browser.settle();
+  assert.deepEqual(browser.toolbar, { icons: COLOUR_ICONS, title: 'Numeric Browser Tabs' });
+});
+
+test('the toolbar button ends up right when a pause ends before the grey icon has loaded', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1));
+  browser.save('paused', true);
+  browser.save('paused', false);
+  await browser.settle();
+  await new Promise(setImmediate);
   assert.deepEqual(browser.toolbar, { icons: COLOUR_ICONS, title: 'Numeric Browser Tabs' });
 });
 

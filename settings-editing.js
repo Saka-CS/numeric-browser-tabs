@@ -1,5 +1,5 @@
 // Settings editing: what happens to the settings as the user changes them in the
-// popup, no DOM and no browser APIs. It decides what is saved and when, what a
+// popup, or outside it while it is open, no DOM and no browser APIs. It decides what is saved and when, what a
 // failed save undoes, what the custom style's texts start as, and what to report
 // so that unapplied text survives the popup closing.
 // Loads as a classic script in the popup, after core.js (`NumericTabsSettingsEditing`
@@ -98,7 +98,7 @@
     // popup may close at any moment. If it fails, only its own changes are undone.
     async function save(changes) {
       saveFailed = false;
-      const change = { changes, isSaved: false };
+      const change = { changes: { ...changes }, isSaved: false };
       saving.push(change);
       try {
         await writeSettings(changes);
@@ -196,9 +196,15 @@
       },
 
       // Storage changed, possibly from outside the popup: the keyboard shortcut
-      // pauses marks while the popup is open.
+      // pauses marks while the popup is open. Storage reports changes in order, so
+      // a value being saved here has now been stored, along with any older one. It
+      // is forgotten, or the save ending later would put it over a newer change.
       settingsChanged(changes) {
-        Object.assign(stored, changes);
+        for (const [key, value] of Object.entries(changes)) {
+          const at = saving.findIndex((change) => key in change.changes && isSame(change.changes[key], value));
+          for (const change of saving.slice(0, at + 1)) delete change.changes[key];
+          stored[key] = value;
+        }
         onChange();
       },
 
