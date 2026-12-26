@@ -199,8 +199,9 @@ Numeric Browser Tabs is free software: you can redistribute it and/or modify it
 under the terms of the [GNU General Public License](LICENSE), version 3 or (at
 your option) any later version. It comes with no warranty.
 
-The license covers everything in this repository, icons and docs included, and
-every commit in its history, except the sponsor buttons `icons/github-sponsors.png`
-and `icons/ko-fi.png`. They show the logos of GitHub and Ko-fi, which belong to
-their owners and are not licensed under the GPL. Copies made before the license was added carry no
-license file; Saka404 grants the same license for their own work in those too.
+The license covers everything in this repository, icons and docs included, except
+the two sponsor buttons, `icons/github-sponsors.png` and `icons/ko-fi.png`. They
+show the logos of GitHub and Ko-fi, which belong to their owners. The license also
+covers every commit in the repository's history, with the same exception. Copies
+made before the license was added carry no license file; Saka404 grants the same
+license for their own work in those too.

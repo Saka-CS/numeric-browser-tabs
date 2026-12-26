@@ -15,7 +15,7 @@ Not covered by that license:
 - icons/ko-fi.png is a button made by Ko-fi and contains the Ko-fi logo.
 
 These logos belong to their owners and are used only to link to the project's
-sponsor pages. This license grants no rights to them. The extension works
-without both files.
+sponsor pages. The GNU General Public License grants no rights to them here. The
+extension works without either file.
 
 SPDX-License-Identifier: GPL-3.0-or-later
