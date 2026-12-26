@@ -81,8 +81,8 @@ test('the initial leading mark is kept until a position arrives', () => {
   assert.deepEqual(tab.writes, [marked(2, 'Docs - edited')]);
 });
 
-test('an initial mark in any style, or an unsigned one, is kept exactly as it is', () => {
-  for (const mark of [signed('[2]'), signed('two'), '² ']) {
+test('an initial mark in any style is kept exactly as it is', () => {
+  for (const mark of [signed('[2]'), signed('two')]) {
     const tab = fakeTitle(`${mark}Docs`);
     tab.title = 'Docs - edited';
     tab.module.titleChanged();

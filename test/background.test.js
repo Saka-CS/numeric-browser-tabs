@@ -737,23 +737,7 @@ test('the kept last-tab mark goes to the last visible tab, just before a collaps
 });
 
 // Every new bookmark loses a leading mark, matching tab or not (issue #9):
-// synced, imported and hand-named bookmarks included.
-test('a new bookmark loses its mark', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('¹ Notes', 'https://notes.example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), 'Notes');
-});
-
-test('a new bookmark loses a leading mark of every digit 1-9', async () => {
-  for (const digit of ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹']) {
-    const browser = loadBackground([]);
-    const id = browser.create(`${digit} Notes`, 'https://notes.example.com/');
-    await browser.settle();
-    assert.equal(browser.titleOf(id), 'Notes', `mark ${digit}`);
-  }
-});
-
+// synced and imported ones included.
 test('a new bookmark with no mark is left alone', async () => {
   const browser = loadBackground([]);
   const id = browser.create('Notes', 'https://notes.example.com/');
@@ -761,65 +745,26 @@ test('a new bookmark with no mark is left alone', async () => {
   assert.equal(browser.titleOf(id), 'Notes');
 });
 
-test('a new bookmark starting with a superscript digit but no space after it is left alone', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('²Notes', 'https://notes.example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '²Notes');
-});
-
 // The browser shows a nameless bookmark by its URL, which beats a stray mark.
 test('a new bookmark named only a mark is left with no name', async () => {
   const browser = loadBackground([]);
-  const id = browser.create('³ ', 'https://notes.example.com/');
+  const id = browser.create(marked(3, ''), 'https://notes.example.com/');
   await browser.settle();
   assert.equal(browser.titleOf(id), '');
 });
 
-test('a new folder whose name starts with a mark is left alone', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('⁴ Reading', undefined);
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '⁴ Reading');
-});
-
-// Only digits 1-9 make a mark: Ctrl+digit has no 0.
-test('a new bookmark starting with a superscript zero is left alone', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('⁰ Notes', 'https://notes.example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '⁰ Notes');
-});
-
-test('a new bookmark with a non-breaking space after the superscript digit is left alone', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('¹ Notes', 'https://notes.example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '¹ Notes');
-});
-
 test('a new bookmark with a mark later in its name is left alone', async () => {
   const browser = loadBackground([]);
-  const id = browser.create('Notes ¹ more', 'https://notes.example.com/');
+  const id = browser.create(`Notes ${marked(1, 'more')}`, 'https://notes.example.com/');
   await browser.settle();
-  assert.equal(browser.titleOf(id), 'Notes ¹ more');
-});
-
-// One mark is stripped, and the strip's own onChanged is a rename the
-// rename rule leaves alone, so a second leading mark stays.
-test('a new bookmark with two leading marks loses only the first', async () => {
-  const browser = loadBackground([]);
-  const id = browser.create('¹ ² Notes', 'https://notes.example.com/');
-  await browser.settle();
-  assert.equal(browser.titleOf(id), '² Notes');
+  assert.equal(browser.titleOf(id), `Notes ${marked(1, 'more')}`);
 });
 
 // A sync or import lands many bookmarks at once.
 test('many marked bookmarks created at once all lose their marks', async () => {
   const browser = loadBackground([]);
-  const digits = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
   const ids = Array.from({ length: 50 }, (_, i) =>
-    browser.create(`${digits[i % 9]} Synced ${i}`, `https://synced${i}.example.com/`));
+    browser.create(marked((i % 9) + 1, `Synced ${i}`), `https://synced${i}.example.com/`));
   await browser.settle();
   ids.forEach((id, i) => assert.equal(browser.titleOf(id), `Synced ${i}`));
 });
@@ -835,8 +780,10 @@ test('a new bookmark loses a signed mark in any style, matching tab or not', asy
   }
 });
 
+// Undoing a delete creates the bookmark again under the name it had, which may
+// have been typed by hand.
 test('a new bookmark whose real name looks like a mark is left alone, and keeps it behind a signed mark', async () => {
-  for (const name of ['1. Introduction', '[1] Notes', '① Notes']) {
+  for (const name of ['¹ Notes', '1. Introduction', '[1] Notes', '① Notes']) {
     const browser = loadBackground([]);
     const plain = browser.create(name, 'https://notes.example.com/');
     const withMark = browser.create(signed('1.') + name, 'https://notes.example.com/');
@@ -853,7 +800,7 @@ test('a new folder whose name starts with a signed mark is left alone', async ()
   assert.equal(browser.titleOf(id), marked(4, 'Reading'));
 });
 
-// Renames (ADR-0001): only a signed mark is removed, whatever tabs are open.
+// Renames (ADR-0001): treated as new bookmarks are, whatever tabs are open.
 
 test('a name edited in the Ctrl+D bubble behind the mark loses only the mark', async () => {
   const browser = loadBackground([]);

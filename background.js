@@ -9,8 +9,7 @@
 importScripts('core.js');
 
 const {
-  placementsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  signedMarkDecision, isPaused,
+  placementsByTabId, isSleeping, tabUpdateNeedsPosition, savedNameDecision, isPaused,
 } = self.NumericTabsCore;
 
 // The settings the user chose, or none when they cannot be read,
@@ -53,33 +52,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // however often the service worker is suspended. Folders have no URL and are
 // ignored.
 //
-// Every new bookmark loses a leading mark, whether or not an open tab matches,
-// so synced and imported ones are cleaned up too. The strip fires onChanged,
-// so the rename rule below then sees the new name.
-async function stripMarkFromNewBookmark(id, { title, url }) {
-  if (!url) return;
-  const newTitle = newBookmarkDecision(title);
-  if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
-}
-
-// A rename loses only a signed mark. The Ctrl+D / star bubble creates the
-// bookmark, then writes its Name field (filled with the marked title when it
-// opened, and possibly edited since) back when it closes.
-async function stripMarkFromRenamedBookmark(id, { title, url }) {
+// Every new or renamed bookmark loses a leading mark, whether or not an open tab
+// matches, so synced and imported ones are cleaned up too. Renames count because
+// the Ctrl+D / star bubble creates the bookmark, then writes its Name field
+// (filled with the marked title when it opened, and possibly edited since) back
+// when it closes.
+async function stripMarkFromBookmark(id, { title, url }) {
   // A change event that doesn't touch the name has no title.
   if (!url || title === undefined) return;
-  const newTitle = signedMarkDecision(title);
+  const newTitle = savedNameDecision(title);
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
-chrome.bookmarks.onCreated.addListener(stripMarkFromNewBookmark);
-chrome.bookmarks.onChanged.addListener(stripMarkFromRenamedBookmark);
+chrome.bookmarks.onCreated.addListener(stripMarkFromBookmark);
+chrome.bookmarks.onChanged.addListener(stripMarkFromBookmark);
 
-// The Reading list saves a tab's title as a bookmark does. Its entries lose only
-// a signed mark, whenever they are added or changed, synced ones included. Not
+// The Reading list saves a tab's title as a bookmark does. Its entries lose
+// a mark whenever they are added or changed, synced ones included. Not
 // every browser has the API. An entry may be gone before it is cleaned.
 async function stripMarkFromReadingListEntry({ url, title }) {
-  const newTitle = signedMarkDecision(title);
+  const newTitle = savedNameDecision(title);
   if (newTitle !== null) {
     await chrome.readingList.updateEntry({ url, title: newTitle }).catch(() => {});
   }

@@ -156,11 +156,10 @@ displays, is checked by hand.
   keyboard shortcut, and shows a pause on the toolbar button;
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload, browser start-up and being turned on; strips the mark
-  from every new bookmark (synced and imported ones too), and strips a signed
-  mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble
-  writes the marked name back when it closes, edited or not). Renames to
-  anything else, a hand-typed `¹ Notes` included, are left alone. Reading list
-  entries lose a signed mark too, when they are added or changed, and all at once
+  from every new bookmark (synced and imported ones too) and every renamed one,
+  keeping the rest of the name (the Ctrl+D bubble writes the marked name back
+  when it closes, edited or not). Names without a mark, a hand-typed `¹ Notes`
+  included, are left alone. Reading list entries lose a mark too, when they are added or changed, and all at once
   on install, update and being turned on.
 - `settings-editing.js`: what happens to the settings as the user changes them in
   the popup, or outside it while it is open, without the DOM or browser APIs: what is saved and when, what a

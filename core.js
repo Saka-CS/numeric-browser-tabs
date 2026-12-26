@@ -180,10 +180,9 @@
     return { texts: customStyleTexts(settings).slice(0, 1) };
   }
 
-  // A leading mark: a signed text of any kind, or the unsigned superscript
-  // digit and space that earlier versions wrote. A signed mark counts even
-  // without its space, which browsers trim when no title follows it.
-  const LEADING_MARK = new RegExp(`^(?:${SIGNATURE}[^${SIGNATURE}]+${SIGNATURE} ?|[¹²³⁴⁵⁶⁷⁸⁹] )`);
+  // A leading mark: a signed text of any kind. It counts even without its space,
+  // which browsers trim when no title follows it.
+  const LEADING_MARK = new RegExp(`^${SIGNATURE}[^${SIGNATURE}]+${SIGNATURE} ?`);
 
   // The mark with a given text, ready to go before a title, or null for a
   // blank or missing text.
@@ -535,22 +534,13 @@
     };
   }
 
-  // New bookmark decision: the name to give a newly created bookmark, or null
-  // to leave it alone. Any leading mark is stripped, whether or not an open tab
-  // matches: nobody types a mark by hand, so a marked name
-  // came from a marked tab (here, or synced or imported from elsewhere). A
-  // name that is only a mark is stripped to no name at all.
-  function newBookmarkDecision(title) {
+  // Saved name decision: the name to give a bookmark or Reading list entry, new
+  // or changed, or null to leave it alone. Only a leading mark is stripped, so a
+  // name typed to look like one stays. One that is only a mark is stripped to no
+  // name at all.
+  function savedNameDecision(title) {
     const own = ownTitleOf(title);
     return own === title ? null : own;
-  }
-
-  // Signed mark decision: the name to give a bookmark that was just renamed,
-  // or null to leave it alone. Only a signed mark is stripped: a plain
-  // superscript digit and space may have been typed by hand. Reading list
-  // entries, new or changed, follow the same rule.
-  function signedMarkDecision(title) {
-    return title.startsWith(SIGNATURE) ? newBookmarkDecision(title) : null;
   }
 
   const api = {
@@ -559,8 +549,7 @@
     PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, marksActiveTab,
     showsLastTabMark, isPaused,
     customStyleTexts, customList,
-    cleanCustomText, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
-    signedMarkDecision,
+    cleanCustomText, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, savedNameDecision,
     createContestTracker, historyPaddingTitles,
   };
 

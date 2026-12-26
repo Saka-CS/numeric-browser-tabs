@@ -662,13 +662,12 @@ test('a real title that looks like a mark keeps all of it when marked, re-marked
   }
 });
 
-test('a tab showing an unsigned mark from an earlier version keeps it until the reply, then never stacks two', () => {
+test('a page whose own title starts with a superscript digit and a space keeps it behind the mark', () => {
   const { page, browser } = loadPage({ title: '¹ Docs' });
-  assert.deepEqual(page.writes, [...markedPaddingFor('Docs'), '¹ Docs']);
+  assert.deepEqual(page.writes, paddingFor('¹ Docs'));
 
   browser.releaseNext(1);
-  assert.equal(page.title, '\u2063①\u2063 Docs');
-  assert.deepEqual(page.writes.slice(-1), ['\u2063①\u2063 Docs'], 'the signed mark replaces it in one write');
+  assert.equal(page.title, '\u2063①\u2063 ¹ Docs');
 });
 
 test('a tab showing a mark in another style keeps that exact mark through padding and page rewrites until the reply', () => {

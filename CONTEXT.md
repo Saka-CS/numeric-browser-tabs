@@ -48,7 +48,7 @@ A text of the **Custom style** that the user has typed but that is not yet saved
 _Avoid_: Draft, pending text, dirty text
 
 **Signature**:
-The invisible characters every mark carries so it can be recognised as a mark whatever its style, and never confused with a page's own text that looks the same. A plain superscript digit and space without a signature, as written by earlier versions, still counts as a mark.
+The invisible characters every mark carries so it can be recognised as a mark whatever its style, and never confused with a page's own text that looks the same. Text without a signature is never a mark.
 
 **Last-tab mark**:
 The mark for shortcut position 9 (`⑨` in the default style), carried by the window's last visible tab when that tab is the 9th or later and may be marked (see **Mark the active tab**). Under **Mark every tab** a preset style shows it only if the user keeps it. If the strip ends in a collapsed group, that is the tab just before the group.

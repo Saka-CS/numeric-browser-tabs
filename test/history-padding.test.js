@@ -14,7 +14,7 @@ test('an own title that itself ends in a zero-width space is padded around, neve
 });
 
 test('padding starting from a marked title takes the mark off first', () => {
-  for (const mark of ['² ', '\u2063[2]\u2063 ']) {
+  for (const mark of ['\u2063²\u2063 ', '\u2063[2]\u2063 ']) {
     assert.deepEqual(historyPaddingTitles(`${mark}Docs`, 2), ['Docs', `Docs${ZWSP}`, 'Docs']);
   }
 });

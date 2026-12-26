@@ -10,7 +10,7 @@ test('core loads as a classic script and exposes NumericTabsCore on the global',
   const source = fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8');
   const context = vm.createContext({});
   vm.runInContext(source, context);
-  assert.equal(context.NumericTabsCore.ownTitleOf('¹ GitHub'), 'GitHub');
+  assert.equal(context.NumericTabsCore.ownTitleOf('\u2063①\u2063 GitHub'), 'GitHub');
 });
 
 test('core exposes createTabTitle and no longer exports the split title modules', () => {
@@ -165,16 +165,9 @@ for (const text of ['¹', '1', '1.', '[1]', '①', '👩‍💻', 'a b', '¹ '])
   });
 }
 
-for (const digit of ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹']) {
-  test(`an unsigned "${digit} " written by an earlier version is recognised`, () => {
-    assert.equal(core.markOf(`${digit} (4) Slack`), `${digit} `);
-    assert.equal(core.ownTitleOf(`${digit} (4) Slack`), '(4) Slack');
-  });
-}
-
 for (const title of [
-  '1. Introduction', '[1] Notes', '① Notes', '1 Notes', 'GitHub', '', '¹', '¹Docs', 'a¹ Docs', '¹⁰ Docs',
-  '⁰ Docs', `${S}1 Docs`, `${S}${S} Docs`, `Docs ${S}1${S} more`,
+  '1. Introduction', '[1] Notes', '① Notes', '1 Notes', 'GitHub', '',
+  '¹ Notes', '⁹ Notes', '¹ ', '²nd place', `${S}1 Docs`, `${S}${S} Docs`, `Docs ${S}1${S} more`,
 ]) {
   test(`${JSON.stringify(title)} carries no mark and is its own title`, () => {
     assert.equal(core.markOf(title), null);
@@ -187,20 +180,14 @@ for (const title of [
 test('a title that is only a mark has an empty own title, with or without the space', () => {
   assert.equal(core.ownTitleOf(`${S}1.${S} `), '');
   assert.equal(core.ownTitleOf(`${S}1.${S}`), '');
-  assert.equal(core.ownTitleOf('¹ '), '');
 });
 
-test('a title starting with a superscript digit but no following space is not marked', () => {
-  assert.equal(core.ownTitleOf('²nd place'), '²nd place');
-  assert.equal(core.ownTitleOf('¹'), '¹');
-});
-
-test('a superscript digit followed by two spaces loses only the mark', () => {
-  assert.equal(core.ownTitleOf('¹  GitHub'), ' GitHub');
+test('a mark followed by two spaces takes only the first with it', () => {
+  assert.equal(core.ownTitleOf(`${S}1.${S}  GitHub`), ' GitHub');
 });
 
 test('marking a real title that looks like a mark keeps all of it, and unmarking gives it back', () => {
-  for (const title of ['1. Introduction', '[1] Notes', '① Notes']) {
+  for (const title of ['1. Introduction', '[1] Notes', '① Notes', '¹ Notes']) {
     const marked = core.markTitle(title, `${S}1.${S} `);
     assert.equal(marked, `${S}1.${S} ${title}`);
     assert.equal(core.ownTitleOf(marked), title);
@@ -208,16 +195,16 @@ test('marking a real title that looks like a mark keeps all of it, and unmarking
 });
 
 test('marking an already-marked title never stacks marks, whatever the old style', () => {
-  for (const old of [`${S}¹${S} `, `${S}[1]${S} `, '¹ ']) {
+  for (const old of [`${S}¹${S} `, `${S}[1]${S} `]) {
     assert.equal(core.markTitle(`${old}GitHub`, `${S}3.${S} `), `${S}3.${S} GitHub`);
   }
 });
 
-test('a renamed bookmark loses a signed mark only', () => {
-  assert.equal(core.signedMarkDecision(`${S}[1]${S} GitHub`), 'GitHub');
-  assert.equal(core.signedMarkDecision(`${S}1.${S}`), '');
+test('a saved name loses a signed mark only', () => {
+  assert.equal(core.savedNameDecision(`${S}[1]${S} GitHub`), 'GitHub');
+  assert.equal(core.savedNameDecision(`${S}1.${S}`), '');
   for (const title of ['GitHub', '¹ Notes', '1. Introduction', `${S}1 Docs`, `Docs ${S}1${S} more`, '']) {
-    assert.equal(core.signedMarkDecision(title), null, JSON.stringify(title));
+    assert.equal(core.savedNameDecision(title), null, JSON.stringify(title));
   }
 });
 
