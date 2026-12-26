@@ -3,11 +3,12 @@
 // frame only.
 //
 // This script may run more than once in a tab (the background injects it into
-// open tabs on install, reload and startup). The newest copy always takes
-// over: it stops the copy before it (found through a handle on the global)
-// and does the work itself. That holds whether the earlier copy is a live
-// duplicate or an orphan left behind by an extension reload, which reuses the
-// same global but can no longer reach the extension.
+// open tabs on install, reload, startup and being turned on). The newest copy
+// always takes over: it stops the copy before it (found through a handle on the
+// global) and does the work itself. That holds whether the earlier copy is a
+// live duplicate or an orphan left behind when the extension was reloaded or
+// turned off, which reuses the same global but can no longer reach the
+// extension.
 (function () {
   'use strict';
 

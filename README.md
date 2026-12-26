@@ -90,9 +90,10 @@ node --test
 The tests cover `core.js`, including the unified `createTabTitle` module that
 owns all title state, timers, history padding, the pre-padding hold and contest
 tracking and is the only writer of the page title, and `background.js`'s
-bookmark handling and messages to tabs against a fake browser. `content.js` is thin event and timer
-wiring only; its page seam is tested automatically by running the real content
-script and core against a fake page and browser. The popup is checked by hand.
+bookmark handling, messages to tabs and injection into open tabs against a fake
+browser. `content.js` is thin event and timer wiring only; its page seam is
+tested automatically by running the real content script and core against a fake
+page and browser. The popup is checked by hand.
 
 ## Files
 
@@ -110,9 +111,9 @@ script and core against a fake page and browser. The popup is checked by hand.
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload, browser start-up and being turned on; strips the mark
   from every new bookmark (synced and imported ones too), and strips a signed
-  mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
-  marked name back when it closes, edited or not). Renames to anything else, a
-  hand-typed `¹ Notes` included, are left alone.
+  mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble
+  writes the marked name back when it closes, edited or not). Renames to
+  anything else, a hand-typed `¹ Notes` included, are left alone.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
   About tabs. It only saves the chosen mark style, the custom texts, the custom
   list and the options for marking every tab; `background.js` sees the change and
@@ -121,9 +122,9 @@ script and core against a fake page and browser. The popup is checked by hand.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.
-- `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling
-  and messages to tabs against a fake browser, and automated page-seam tests for `content.js`
-  against a fake page and browser.
+- `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling,
+  messages to tabs and injection into open tabs against a fake browser, and
+  automated page-seam tests for `content.js` against a fake page and browser.
 
 ## License
 
