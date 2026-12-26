@@ -1,5 +1,6 @@
 // Toolbar popup (glue): shows the mark styles, the custom style's nine texts and
-// its custom list, and the options for marking every tab and the active tab, and
+// its custom list, the options for marking every tab and the active tab, and the
+// pause switch with its keyboard shortcut, and
 // switches between the Marks and About tabs. Every change goes to the settings editing module,
 // which decides what to save, and the popup shows the module's state. It never
 // messages browser tabs: the background reacts to the saved settings changing.
@@ -7,7 +8,7 @@
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, cleanCustomText,
+  markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, cleanCustomText, isPaused,
 } = globalThis.NumericTabsCore;
 
 const editing = globalThis.NumericTabsSettingsEditing.createSettingsEditing({
@@ -33,6 +34,7 @@ const everyTabBox = document.getElementById('mark-every-tab');
 const keepLast = document.getElementById('keep-last');
 const keepLastBox = document.getElementById('keep-last-tab-mark');
 const activeTabBox = document.getElementById('mark-active-tab');
+const pauseSwitch = document.getElementById('pause');
 const problem = document.getElementById('problem');
 
 document.getElementById('limit').textContent =
@@ -255,6 +257,7 @@ function show() {
   activeTabBox.checked = marksActiveTab(settings);
   document.getElementById('second-example').textContent = secondExample(settings).heading;
   for (const { id } of MARK_STYLES) showExamples(id, state);
+  pauseSwitch.checked = isPaused(settings);
   problem.textContent = state.problem;
   showTexts(state);
   if (state.editing) showPreview(state.editing);
@@ -266,6 +269,26 @@ styles.addEventListener('change', ({ target }) => editing.choose({ markStyle: ta
 everyTabBox.addEventListener('change', () => editing.choose({ markEveryTab: everyTabBox.checked }));
 keepLastBox.addEventListener('change', () => editing.choose({ keepLastTabMark: keepLastBox.checked }));
 activeTabBox.addEventListener('change', () => editing.choose({ markActiveTab: activeTabBox.checked }));
+
+pauseSwitch.addEventListener('change', () => editing.choose({ paused: pauseSwitch.checked }));
+
+// The keyboard shortcut can pause marks while the popup is open.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.paused) editing.settingsChanged({ paused: changes.paused.newValue });
+});
+
+// The key the browser has for pausing, which the user may have changed. The
+// browser leaves it unset, without saying so, if another extension has it.
+chrome.commands.getAll().then((commands) => {
+  const key = commands.find(({ name }) => name === 'toggle-pause')?.shortcut;
+  const pauseKey = document.getElementById('pause-key');
+  const setKey = document.getElementById('set-pause-key');
+  pauseKey.textContent = key;
+  pauseKey.hidden = !key;
+  setKey.hidden = Boolean(key);
+  // A link cannot open a browser page.
+  setKey.addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
+}).catch(() => {});
 
 // The custom style's area also holds buttons, which have no field name.
 const isTextField = (target) => target.dataset.field !== undefined;

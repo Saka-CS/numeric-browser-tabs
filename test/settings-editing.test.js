@@ -433,3 +433,23 @@ test('choices made before the settings are read share that read and keep their o
   assert.equal(popup.state().style, 'bracketed');
   assert.equal(popup.state().problem, '');
 });
+
+// Settings changed outside the popup.
+
+test('a pause made with the keyboard shortcut shows in the open popup and keeps text being typed', async () => {
+  const popup = await openPopup(custom);
+  popup.type(1, 'new ');
+  const changes = popup.changes;
+  popup.editing.settingsChanged({ paused: true });
+  assert.equal(popup.state().settings.paused, true);
+  assert.equal(popup.changes, changes + 1);
+  assert.deepEqual(popup.state().customTexts, nineWith('new '));
+  assert.deepEqual(popup.report(), { customTexts: nineWith('new') });
+});
+
+test('a pause made with the keyboard shortcut wins over settings read before it', async () => {
+  const popup = await openPopup({ paused: false }, { holdFirstRead: true });
+  popup.editing.settingsChanged({ paused: true });
+  await popup.reads[0].finish();
+  assert.equal(popup.state().settings.paused, true);
+});

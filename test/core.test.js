@@ -318,6 +318,33 @@ test('a missing or invalid option to mark the active tab counts as off', () => {
   }
 });
 
+test('while paused no tab has a mark, whatever the other choices, and each keeps its position', () => {
+  const tabs = [
+    { id: 1, index: 0, active: true },
+    { id: 2, index: 1 },
+    { id: 3, index: 2, groupId: 5 },
+  ];
+  for (const settings of [
+    { paused: true },
+    { paused: true, markActiveTab: true, markStyle: 'plain' },
+    { paused: true, markEveryTab: true, markStyle: 'custom', customList: { texts: ['a', 'b'], lastTab: 'z' } },
+  ]) {
+    assert.deepEqual([...core.placementsByTabId(tabs, [5], settings)], [
+      [1, { position: 1, mark: null }],
+      [2, { position: 2, mark: null }],
+      [3, { position: null, mark: null }],
+    ], JSON.stringify(settings));
+  }
+});
+
+test('a missing or invalid pause setting counts as not paused', () => {
+  for (const paused of [undefined, null, 'true', 1, false]) {
+    const settings = { paused, markStyle: 'plain' };
+    assert.equal(
+      core.placementsByTabId([{ id: 1, index: 0 }], [], settings).get(1).mark, `${S}1${S} `, JSON.stringify(paused));
+  }
+});
+
 // Custom style texts, cleaned before they are saved or used.
 
 test('custom text loses signature characters, line breaks and spaces at the ends', () => {

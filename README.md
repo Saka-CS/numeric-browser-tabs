@@ -65,6 +65,25 @@ remove it with its own **×** to give that tab its numbered text again.
 The list's texts follow the same rules as the nine, and the two are kept
 separately: turning the option off brings your nine texts back.
 
+## Pause the marks
+
+**Pause**, at the top of the popup, removes the marks from every tab in every
+window. Turn it off to put them back. **Alt+Shift+M** does the same while the
+browser has the focus. While paused, the toolbar icon is grey and its tooltip says
+"(paused)". The pause lasts until you end it, even if you restart the browser.
+
+- You can still change the mark style and the other options while paused. Tabs show
+  the changes when you end the pause.
+- A sleeping tab keeps its old mark until it wakes, because removing it would mean
+  reloading the page.
+- After a pause, a tab that is still loading or has just changed page gets its mark
+  back a moment later than the others.
+
+The popup shows the key next to the switch. If another extension already uses that
+key, the browser sets none, and the popup shows **Set a key** instead. That button
+opens `chrome://extensions/shortcuts`, where you can also change the key. If your
+system switches keyboard layouts with Alt+Shift, choose a different one.
+
 ## Where the mark still gets saved
 
 The mark is part of the page's title, so anything that saves the title can save
@@ -113,8 +132,8 @@ node --test
 The tests cover `core.js`, including the unified `createTabTitle` module that
 owns all title state, timers, history padding, the pre-padding hold and contest
 tracking and is the only writer of the page title, and `background.js`'s
-bookmark and Reading list handling, messages to tabs and injection into open tabs
-against a fake browser. `content.js` is thin event and timer wiring, plus the app
+bookmark and Reading list handling, messages to tabs, injection into open tabs and
+pausing against a fake browser. `content.js` is thin event and timer wiring, plus the app
 name it gives a marked page; its page seam is
 tested automatically by running the real content script and core against a fake
 page and browser. `settings-editing.js` is tested against in-memory storage whose
@@ -133,7 +152,8 @@ displays, is checked by hand.
 - `background.js`: service worker; answers "what is my shortcut position?" with
   the position and the mark to show, and pushes both when tabs open, close,
   move, change windows or become active, and to every tab when a saved setting changes;
-  saves unapplied custom text when the popup closes;
+  saves unapplied custom text when the popup closes; pauses or ends the pause on the
+  keyboard shortcut, and shows a pause on the toolbar button;
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload, browser start-up and being turned on; strips the mark
   from every new bookmark (synced and imported ones too), and strips a signed
@@ -159,7 +179,7 @@ displays, is checked by hand.
   `application-name` tag, so installing it as an app saves a clean name.
 - `test/`: `node --test` suite for `core.js`, for `settings-editing.js` against
   in-memory storage, for `background.js` bookmark and Reading list handling,
-  messages to tabs and injection into open tabs against a fake browser, and
+  messages to tabs, injection into open tabs and pausing against a fake browser, and
   automated page-seam tests for `content.js` against a fake page and browser.
 
 ## License

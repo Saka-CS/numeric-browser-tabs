@@ -15,7 +15,11 @@
       <button type="button" role="tab" id="about-tab" aria-controls="about" aria-selected="false" tabindex="-1">About</button>
     </div>
     <section id="marks" role="tabpanel" aria-labelledby="marks-tab" tabindex="0">
-      <p class="intro">Marks tabs with their Ctrl+digit shortcut or tab number.</p>
+      <div class="pause">
+        <label><input type="checkbox" role="switch" id="pause" aria-describedby="pause-key">Pause</label>
+        <kbd id="pause-key" hidden></kbd>
+        <button type="button" id="set-pause-key" hidden>Set a key</button>
+      </div>
       <fieldset>
         <legend>Mark style</legend>
         <div class="columns" aria-hidden="true"><span>First tab</span><span id="second-example"></span></div>
@@ -39,6 +43,7 @@
       <p id="problem" role="status"></p>
     </section>
     <section id="about" role="tabpanel" aria-labelledby="about-tab" tabindex="0" hidden>
+      <p>Marks tabs with their Ctrl+digit shortcut or tab number.</p>
       <p>To number your tabs, this extension reads page titles, page addresses and activity, your tabs and groups, bookmarks you add or edit, and your Reading list. This all happens in your browser. Nothing is sent to the developer or any server.</p>
       <p>Free software under the GNU General Public License, version 3 or later, with no warranty. Copyright © 2026 Saka404.</p>
       <ul>

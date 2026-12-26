@@ -10,7 +10,7 @@ importScripts('core.js');
 
 const {
   placementsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  signedMarkDecision,
+  signedMarkDecision, isPaused,
 } = self.NumericTabsCore;
 
 // The settings the user chose in the popup, or none when they cannot be read,
@@ -139,7 +139,38 @@ async function refreshAllWindows() {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local') return refreshAllWindows();
+  if (area === 'local') return Promise.all([refreshAllWindows(), showPauseOnToolbar()]);
+});
+
+// The toolbar button is grey and says so while paused, so a forgotten pause does
+// not look like a broken extension.
+async function showPauseOnToolbar() {
+  const paused = isPaused(await savedSettings());
+  const name = paused ? 'icon-paused' : 'icon';
+  await Promise.all([
+    chrome.action.setIcon({ path: { 16: `icons/${name}-16.png`, 32: `icons/${name}-32.png` } }),
+    chrome.action.setTitle({ title: `Numeric Browser Tabs${paused ? ' (paused)' : ''}` }),
+  ]).catch(() => {});
+}
+
+// The browser forgets the button's look when it restarts or the extension
+// reloads, so it is set each time the worker starts.
+showPauseOnToolbar();
+
+// The keyboard shortcut does what the popup's switch does. Presses are taken one
+// at a time, so two quick ones cancel out. If the settings cannot be read, it is
+// unknown whether marks are paused, so nothing changes.
+let toggling = Promise.resolve();
+
+async function togglePause() {
+  const settings = await chrome.storage.local.get();
+  await chrome.storage.local.set({ paused: !isPaused(settings) });
+}
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command !== 'toggle-pause') return;
+  toggling = toggling.then(togglePause).catch(() => {});
+  return toggling;
 });
 
 // Closing the popup applies unapplied custom text, as leaving its field does. A

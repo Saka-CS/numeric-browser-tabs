@@ -29,7 +29,8 @@ inside its page.
 The extension saves only your settings: the mark style you choose, the texts of
 your custom style if you make one (the nine texts and the list for every tab,
 with the last tab's own text if you add it), whether to mark every tab, whether
-the last tab then keeps its Ctrl+9 mark, and whether to mark the active tab.
+the last tab then keeps its Ctrl+9 mark, whether to mark the active tab, and
+whether marks are paused.
 They are kept in your browser's extension storage on this device and not synced.
 It uses all other data in memory while it runs.
 

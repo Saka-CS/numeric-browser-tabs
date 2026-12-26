@@ -30,6 +30,7 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
   };
   const sent = [];
   const injected = [];
+  const toolbar = {}; // the toolbar button's icons and tooltip, once set
   let tabReads = 0;
   // Messages come from the worker's own context: copy them into the test's.
   const plain = (message) => JSON.parse(JSON.stringify(message));
@@ -75,6 +76,11 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
     runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: event('runtime.onInstalled'), onStartup: unusedEvent(), onEnabled: hasOnEnabled ? event('runtime.onEnabled') : undefined },
     scripting: {
       executeScript: async ({ target, files }) => { injected.push({ tabId: target.tabId, files: plain(files) }); },
+    },
+    commands: { onCommand: event('commands.onCommand') },
+    action: {
+      setIcon: async ({ path: paths }) => { toolbar.icons = plain(paths); },
+      setTitle: async ({ title }) => { toolbar.title = title; },
     },
     tabs: {
       TAB_ID_NONE: -1,
@@ -134,6 +140,9 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
     fire,
     sent,
     injected,
+    toolbar,
+    // The user pressing the extension's keyboard shortcut.
+    pressPauseKey: () => fire('commands.onCommand', 'toggle-pause'),
     // The popup saving a setting: storage changes, then says so.
     save: (key, newValue) => saveAll({ [key]: newValue }),
     saveAll,
@@ -1022,4 +1031,74 @@ test('the active tab has no mark when the saved settings cannot be read', async 
   assert.deepEqual(await browser.ask(tab), { position: 1, mark: '\u2063①\u2063 ' });
   browser.breakStorage();
   assert.deepEqual(await browser.ask(tab), { position: 1, mark: null });
+});
+
+// Pausing.
+
+const COLOUR_ICONS = { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png' };
+const GREY_ICONS = { 16: 'icons/icon-paused-16.png', 32: 'icons/icon-paused-32.png' };
+
+test('pausing takes the mark off every tab of every window, and ending the pause puts them back', async () => {
+  const [window1, window2] = [tabsOfWindow(1, 2), tabsOfWindow(2, 2)];
+  const browser = loadBackground([...window1, ...window2], { settings: { markStyle: 'plain' } });
+
+  browser.save('paused', true);
+  await browser.settle();
+  for (const tabs of [window1, window2]) assert.deepEqual(lastSent(browser, tabs), [[1, null], [2, null]]);
+
+  browser.save('paused', false);
+  await browser.settle();
+  for (const tabs of [window1, window2]) assert.deepEqual(lastSent(browser, tabs), [[1, '1'], [2, '2']]);
+});
+
+test('the keyboard shortcut pauses, then ends the pause, and changes no other setting', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1), { settings: { markStyle: 'plain' } });
+  browser.pressPauseKey();
+  await browser.settle();
+  assert.deepEqual(browser.saved(), { markStyle: 'plain', paused: true });
+  browser.pressPauseKey();
+  await browser.settle();
+  assert.deepEqual(browser.saved(), { markStyle: 'plain', paused: false });
+});
+
+test('two quick presses of the keyboard shortcut cancel out', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1));
+  browser.pressPauseKey();
+  browser.pressPauseKey();
+  await browser.settle();
+  assert.equal(browser.saved().paused, false);
+});
+
+test('the keyboard shortcut does nothing while the saved settings cannot be read', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1), { settings: { paused: true } });
+  await browser.settle();
+  browser.breakStorage();
+  browser.pressPauseKey();
+  await browser.settle();
+  assert.deepEqual(browser.saved(), { paused: true });
+});
+
+test('the toolbar button turns grey and says so while paused', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1));
+  browser.save('paused', true);
+  await browser.settle();
+  assert.deepEqual(browser.toolbar, { icons: GREY_ICONS, title: 'Numeric Browser Tabs (paused)' });
+  browser.save('paused', false);
+  await browser.settle();
+  assert.deepEqual(browser.toolbar, { icons: COLOUR_ICONS, title: 'Numeric Browser Tabs' });
+});
+
+test('a pause from before the browser restarted still shows on the toolbar button', async () => {
+  const browser = loadBackground(tabsOfWindow(1, 1), { settings: { paused: true } });
+  browser.fire('runtime.onStartup');
+  await browser.settle();
+  await new Promise(setImmediate);
+  assert.deepEqual(browser.toolbar, { icons: GREY_ICONS, title: 'Numeric Browser Tabs (paused)' });
+});
+
+test('bookmarks still lose a mark while paused', async () => {
+  const browser = loadBackground([], { settings: { paused: true } });
+  const id = browser.create(marked(1, 'GitHub'), 'https://github.com/');
+  await browser.settle();
+  assert.equal(browser.titleOf(id), 'GitHub');
 });

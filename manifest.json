@@ -19,6 +19,12 @@
       "32": "icons/icon-32.png"
     }
   },
+  "commands": {
+    "toggle-pause": {
+      "suggested_key": { "default": "Alt+Shift+M" },
+      "description": "Pause marks, or put them back"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },

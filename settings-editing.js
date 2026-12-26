@@ -42,7 +42,7 @@
   // save if the popup closes. onChange() is called whenever state() may differ.
   function createSettingsEditing({ readSettings, writeSettings, connect, onChange }) {
     // The settings as storage has them, or until they have been read only those
-    // saved here, and the changes being saved, oldest first, each
+    // saved here or changed elsewhere, and the changes being saved, oldest first, each
     // { changes, isSaved }.
     let stored = {};
     let isRead = false;
@@ -86,7 +86,7 @@
     async function readOnce() {
       try {
         const found = await readSettings();
-        stored = { ...found, ...stored }; // anything saved here is newer
+        stored = { ...found, ...stored }; // anything already here is newer
         isRead = true;
         readFailed = false;
       } catch {
@@ -192,6 +192,13 @@
         await saved;
         if (isRead) return;
         await read();
+        onChange();
+      },
+
+      // Storage changed, possibly from outside the popup: the keyboard shortcut
+      // pauses marks while the popup is open.
+      settingsChanged(changes) {
+        Object.assign(stored, changes);
         onChange();
       },
 
