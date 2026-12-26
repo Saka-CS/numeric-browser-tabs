@@ -1,11 +1,21 @@
 Copyright (C) 2026 Saka404 (https://github.com/Saka-CS)
 
-Everything in this repository is licensed under the GNU General Public License,
-version 3 or (at your option) any later version, as published by the Free
-Software Foundation. The full text is in the LICENSE file.
+Everything in this repository, except the files listed below, is licensed under
+the GNU General Public License, version 3 or (at your option) any later version,
+as published by the Free Software Foundation. The full text is in the LICENSE
+file.
 
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
 PURPOSE. See the GNU General Public License for more details.
+
+Not covered by that license:
+
+- icons/github-sponsors.png contains the GitHub logo, a trademark of GitHub, Inc.
+- icons/ko-fi.png is a button made by Ko-fi and contains the Ko-fi logo.
+
+These logos belong to their owners and are used only to link to the project's
+sponsor pages. This license grants no rights to them. The extension works
+without both files.
 
 SPDX-License-Identifier: GPL-3.0-or-later

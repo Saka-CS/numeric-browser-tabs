@@ -130,6 +130,23 @@ a:focus-visible {
   color: var(--accent);
 }
 
+.sponsor {
+  display: flex;
+  gap: 8px;
+}
+
+.sponsor a {
+  border-radius: 11px;
+}
+
+/* The border keeps the dark buttons visible on the dark popup. */
+.sponsor img {
+  display: block;
+  height: 36px;
+  border: 1px solid var(--field-border);
+  border-radius: 11px;
+}
+
 #about #version {
   margin: 0;
   color: var(--muted);

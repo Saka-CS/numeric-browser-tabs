@@ -1,5 +1,10 @@
 # Numeric Browser Tabs
 
+<p>
+  <a href="https://github.com/sponsors/Saka-CS"><img src="icons/github-sponsors.png" alt="Sponsor on GitHub" height="36"></a>
+  <a href="https://ko-fi.com/saka404"><img src="icons/ko-fi.png" alt="Support me on Ko-fi" height="36"></a>
+</p>
+
 A local Brave/Chromium extension that puts a mark before each tab's title for
 the Ctrl+digit shortcut that selects it. By default the mark is the circled digit
 (`① GitHub`, `② Docs`, and `⑨` on the last tab of a window with 9 or more tabs);
@@ -110,7 +115,7 @@ until you install it again.
 Everything happens inside your browser; the extension sends no data anywhere.
 The popup's **About** tab says what the extension does and what data it uses, and shows the license and
 version, with links to the [privacy policy](PRIVACY.md), the issue tracker, the
-license and the source code.
+license and the source code, and to the GitHub Sponsors and Ko-fi pages.
 
 ## Load it unpacked
 
@@ -195,5 +200,7 @@ under the terms of the [GNU General Public License](LICENSE), version 3 or (at
 your option) any later version. It comes with no warranty.
 
 The license covers everything in this repository, icons and docs included, and
-every commit in its history. Copies made before the license was added carry no
+every commit in its history, except the sponsor buttons `icons/github-sponsors.png`
+and `icons/ko-fi.png`. They show the logos of GitHub and Ko-fi, which belong to
+their owners and are not licensed under the GPL. Copies made before the license was added carry no
 license file; Saka404 grants the same license for their own work in those too.
