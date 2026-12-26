@@ -108,9 +108,9 @@ script and core against a fake page and browser. The popup is checked by hand.
   move or change windows, and to every tab when a saved setting changes;
   saves custom text still being typed when the popup closes;
   injects the content script into already-open (non-sleeping) tabs on install,
-  extension reload and browser start-up; strips the mark from every new
-  bookmark (synced and imported ones too), and strips a signed mark from a
-  renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
+  extension reload, browser start-up and being turned on; strips the mark
+  from every new bookmark (synced and imported ones too), and strips a signed
+  mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble writes the
   marked name back when it closes, edited or not). Renames to anything else, a
   hand-typed `¹ Notes` included, are left alone.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and

@@ -132,8 +132,9 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 // Tabs open before the extension could reach them (install, extension reload,
-// browser start-up) have no content script yet, so inject it. Sleeping tabs
-// are skipped so they are never woken; they ask for their position on wake.
+// browser start-up, being turned on) have no working content script, so inject
+// it. Sleeping tabs are skipped so they are never woken; they ask for their
+// position on wake.
 // Unmarkable tabs refuse injection; those failures are expected and ignored.
 async function injectIntoOpenTabs() {
   const tabs = await chrome.tabs.query({});
@@ -150,3 +151,5 @@ async function injectIntoOpenTabs() {
 
 chrome.runtime.onInstalled.addListener(() => { injectIntoOpenTabs().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { injectIntoOpenTabs().catch(() => {}); });
+// Not every browser has this event; without it, tabs wait for a reload.
+chrome.runtime.onEnabled?.addListener(() => { injectIntoOpenTabs().catch(() => {}); });

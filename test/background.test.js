@@ -9,11 +9,13 @@ const { signed, marked } = require('./title-helpers.js');
 // Runs background.js against a fake browser holding the given open tabs and a
 // bookmark store. Like the real one, the store fires onCreated/onChanged for
 // every write, the extension's own included. settle() waits for every
-// listener the events started. `sent` records every message sent to a tab, and
-// tabReads() counts the times the open tabs were read.
+// listener the events started. `sent` records every message sent to a tab,
+// `injected` every script injection, and tabReads() counts the times the open
+// tabs were read.
 // `settings` is what the extension's local storage holds at the start, and
-// `groups` the tab groups, each { id, windowId, collapsed }.
-function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
+// `groups` the tab groups, each { id, windowId, collapsed }. `hasOnEnabled` is
+// false for a browser without the runtime.onEnabled event.
+function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = true } = {}) {
   const listeners = new Map();
   const running = [];
   const event = (name) => ({
@@ -25,6 +27,7 @@ function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
     for (const fn of listeners.get(name) ?? []) running.push(Promise.resolve(fn(...args)));
   };
   const sent = [];
+  const injected = [];
   let tabReads = 0;
   // Messages come from the worker's own context: copy them into the test's.
   const plain = (message) => JSON.parse(JSON.stringify(message));
@@ -56,7 +59,10 @@ function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
       },
       onChanged: event('storage.onChanged'),
     },
-    runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: unusedEvent(), onStartup: unusedEvent() },
+    runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: unusedEvent(), onStartup: unusedEvent(), onEnabled: hasOnEnabled ? event('runtime.onEnabled') : undefined },
+    scripting: {
+      executeScript: async ({ target, files }) => { injected.push({ tabId: target.tabId, files: plain(files) }); },
+    },
     tabs: {
       TAB_ID_NONE: -1,
       query: async ({ windowId } = {}) => {
@@ -99,6 +105,7 @@ function loadBackground(openTabs, { settings = {}, groups = [] } = {}) {
     rename: writeTitle,
     fire,
     sent,
+    injected,
     // The popup saving a setting: storage changes, then says so.
     save: (key, newValue) => saveAll({ [key]: newValue }),
     saveAll,
@@ -176,6 +183,25 @@ test('a tab that finishes loading is alone sent its shortcut position and mark',
     browser.sent,
     [{ tabId: 200, type: 'shortcutPosition', position: 1, mark: '\u2063①\u2063 ' }],
   );
+});
+
+test('turning the extension on injects the content script into every open tab that is not sleeping', async () => {
+  const browser = loadBackground([
+    { id: 1, index: 0, windowId: 1, groupId: -1 },
+    { id: 2, index: 1, windowId: 1, groupId: -1, discarded: true },
+    { id: 3, index: 2, windowId: 1, groupId: -1, status: 'unloaded' },
+    { id: 4, index: 0, windowId: 2, groupId: -1 },
+  ]);
+  browser.fire('runtime.onEnabled');
+  await browser.settle();
+  await new Promise(setImmediate); // the listener does not return its promise
+  const files = ['core.js', 'content.js'];
+  assert.deepEqual(browser.injected, [{ tabId: 1, files }, { tabId: 4, files }]);
+});
+
+test('a browser that cannot say the extension was turned on still gets marks', async () => {
+  const browser = loadBackground(windowTabs, { hasOnEnabled: false });
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
 });
 
 // The saved mark style.
