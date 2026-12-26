@@ -35,51 +35,59 @@
   // the background and gives the function that sends it a report: the settings to
   // save if the popup closes. onChange() is called whenever state() may differ.
   function createSettingsEditing({ readSettings, writeSettings, connect, onChange }) {
-    // The settings as last read, with any changes being saved, or null until they
-    // have been read.
-    let settings = null;
+    // The settings as storage has them, or null until they have been read, and the
+    // changes being saved, oldest first, each { changes, isSaved }.
+    let stored = null;
+    const saving = [];
     const typed = {}; // each text set as typed, by its setting, until it is saved so
     let problem = '';
 
-    const textsOf = (key) => typed[key] ?? TEXT_SETS[key].saved(settings);
+    // The settings with the changes being saved, so a choice made before a save ends
+    // builds on it.
+    const current = () => stored && Object.assign({}, stored, ...saving.map(({ changes }) => changes));
+
+    const textsOf = (key) => typed[key] ?? TEXT_SETS[key].saved(current());
     const typedChange = (key) => ({ [key]: TEXT_SETS[key].clean(textsOf(key)) });
-    const hasUnappliedTexts = (key) => !isSame(typedChange(key)[key], TEXT_SETS[key].saved(settings));
-    const setInUse = () => (marksEveryTab(settings) ? 'customList' : 'customTexts');
+    const hasUnappliedTexts = (key) => !isSame(typedChange(key)[key], TEXT_SETS[key].saved(current()));
+    const setInUse = () => (marksEveryTab(current()) ? 'customList' : 'customTexts');
 
     async function read() {
       try {
-        settings ??= await readSettings();
+        stored ??= await readSettings();
       } catch {
         // Unread settings are shown as the defaults.
       }
     }
 
     // Saves changed settings in one write, and says whether that worked. The write
-    // starts at once, since the popup may close at any moment, and `settings` has
-    // the changes at once, so a choice made before it ends builds on them. If it
-    // fails, they are read again.
+    // starts at once, since the popup may close at any moment. If it fails, only
+    // its own changes are undone.
     async function save(changes) {
       problem = '';
-      if (settings) settings = { ...settings, ...changes };
+      const change = { changes, isSaved: false };
+      if (stored) saving.push(change);
       try {
         await writeSettings(changes);
+        change.isSaved = true;
         // Text typed since then, if only a space, stays as typed.
         for (const key of Object.keys(TEXT_SETS)) {
           if (isSame(typed[key], changes[key])) delete typed[key];
         }
-        return true;
       } catch {
-        settings = await readSettings().catch(() => settings);
+        if (saving.includes(change)) saving.splice(saving.indexOf(change), 1);
         problem = 'Your choice could not be saved. Try again.';
-        onChange();
-        return false;
       }
+      // An older change still being saved must not end up over a newer one.
+      while (saving[0]?.isSaved) Object.assign(stored, saving.shift().changes);
+      onChange();
+      return change.isSaved;
     }
 
     // What the custom style starts with, to save along with a choice that brings up
     // its nine texts or its list for the first time, so a later change to the one
     // never changes the other.
     function customStart(change) {
+      const settings = current();
       const chosen = { ...settings, ...change };
       // If the settings cannot be read, saved custom texts must not be replaced.
       if (!settings || chosen.markStyle !== CUSTOM_MARK_STYLE.id) return {};
@@ -131,10 +139,10 @@
 
       // Saves a new style or option.
       async choose(change) {
-        if (!settings) await read();
-        const saving = save({ ...change, ...customStart(change) });
-        if (settings) onChange();
-        if (await saving && settings) return;
+        if (!stored) await read();
+        const isSaved = save({ ...change, ...customStart(change) });
+        if (stored) onChange();
+        if (await isSaved && stored) return;
         await read();
         onChange();
       },
@@ -170,7 +178,7 @@
 
       // The last tab's text starts as the one the nine have for it.
       addLastTab() {
-        changeList({ ...textsOf('customList'), lastTab: customStyleTexts(settings).at(-1) });
+        changeList({ ...textsOf('customList'), lastTab: customStyleTexts(current()).at(-1) });
       },
 
       removeLastTab() {
@@ -181,6 +189,7 @@
       // typed and which of them is being edited (its setting, or null for
       // neither), whether the custom style has texts yet, and what went wrong.
       state() {
+        const settings = current();
         const style = markStyleInUse(settings).id;
         const isCustom = style === CUSTOM_MARK_STYLE.id;
         return {

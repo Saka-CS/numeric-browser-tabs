@@ -224,3 +224,36 @@ test('text typed while an earlier one is being saved is kept as typed', async ()
   await popup.writes[0].finish();
   assert.deepEqual(popup.state().customTexts, nineWith('new '));
 });
+
+test('undoing a change that failed never undoes a newer one', async () => {
+  const popup = await openPopup({ ...custom, markStyle: 'plain' });
+  popup.holdWrites();
+  popup.holdReads();
+  popup.editing.choose({ markEveryTab: true });
+  await popup.writes[0].fail();
+  popup.editing.choose({ markStyle: 'dotted' });
+  await popup.writes[1].finish();
+  for (const read of popup.reads) await read.finish();
+  assert.equal(popup.state().settings.markEveryTab, undefined, 'the failed option goes back');
+  assert.equal(popup.state().style, 'dotted');
+});
+
+test('a change that fails after a newer one was saved leaves the newer one', async () => {
+  const popup = await openPopup({ markStyle: 'plain' });
+  popup.holdWrites();
+  popup.editing.choose({ markStyle: 'dotted' });
+  popup.editing.choose({ markStyle: 'bracketed' });
+  await popup.writes[1].finish();
+  await popup.writes[0].fail();
+  assert.equal(popup.state().style, 'bracketed');
+});
+
+test('the newest of two choices is shown, whichever is saved first', async () => {
+  const popup = await openPopup();
+  popup.holdWrites();
+  popup.editing.choose({ markStyle: 'dotted' });
+  popup.editing.choose({ markStyle: 'plain' });
+  await popup.writes[1].finish();
+  await popup.writes[0].finish();
+  assert.equal(popup.state().style, 'plain');
+});
