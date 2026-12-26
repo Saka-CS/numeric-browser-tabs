@@ -196,3 +196,31 @@ test('a choice tries to read the settings again first', async () => {
   assert.deepEqual(popup.stored, custom);
   assert.deepEqual(popup.state().customTexts, NINE);
 });
+
+// Saves that fail.
+
+test('typed text that could not be saved stays, whatever choice is made or fails next', async () => {
+  const popup = await openPopup(custom);
+  popup.failWrites = true;
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.state().customTexts, nineWith('new'));
+  await popup.editing.choose({ markStyle: 'plain' });
+  assert.equal(popup.state().style, 'custom');
+  assert.deepEqual(popup.state().customTexts, nineWith('new'));
+  popup.failWrites = false;
+  popup.editing.applyTexts();
+  await popup.settle();
+  assert.deepEqual(popup.stored.customTexts, nineWith('new'));
+});
+
+test('text typed while an earlier one is being saved is kept as typed', async () => {
+  const popup = await openPopup(custom);
+  popup.holdWrites();
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  popup.editing.typeText(1, 'new ');
+  await popup.writes[0].finish();
+  assert.deepEqual(popup.state().customTexts, nineWith('new '));
+});

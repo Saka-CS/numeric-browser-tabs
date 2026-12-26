@@ -38,7 +38,7 @@
     // The settings as last read, with any changes being saved, or null until they
     // have been read.
     let settings = null;
-    let typed = {}; // each text set as typed, by its setting, while it may differ
+    const typed = {}; // each text set as typed, by its setting, until it is saved so
     let problem = '';
 
     const textsOf = (key) => typed[key] ?? TEXT_SETS[key].saved(settings);
@@ -63,6 +63,10 @@
       if (settings) settings = { ...settings, ...changes };
       try {
         await writeSettings(changes);
+        // Text typed since then, if only a space, stays as typed.
+        for (const key of Object.keys(TEXT_SETS)) {
+          if (isSame(typed[key], changes[key])) delete typed[key];
+        }
         return true;
       } catch {
         settings = await readSettings().catch(() => settings);
@@ -129,13 +133,9 @@
       async choose(change) {
         if (!settings) await read();
         const saving = save({ ...change, ...customStart(change) });
-        if (settings) {
-          typed = {};
-          onChange();
-        }
+        if (settings) onChange();
         if (await saving && settings) return;
         await read();
-        typed = {};
         onChange();
       },
 
