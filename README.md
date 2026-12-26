@@ -52,6 +52,10 @@ The shortcuts themselves do not change: Ctrl+1 to Ctrl+8 select tabs 1–8, Ctrl
 selects the last tab, and the tabs between have none. Tabs in a collapsed group
 are not marked or counted. Circled uses plain numbers from 51.
 
+If you turn on `chrome://flags/#tab-groups-focusing` and focus a tab group, the
+shortcuts count only pinned tabs and that group's tabs, but the marks still count
+every visible tab. The browser does not tell extensions that a group is focused.
+
 With **Custom**, marking every tab replaces the nine texts with a list you build.
 It starts with one text, for tab 1, filled with the first of the nine. **Add tab**
 adds the next tab number, as many as you like, and the **×** beside the highest

@@ -5,7 +5,7 @@ A local Brave/Chromium extension that marks each tab's title with the number of 
 ## Language
 
 **Shortcut position**:
-The digit (1–9) whose Ctrl+digit shortcut selects a given tab: tabs 1–8 by their place among the window's visible tabs (a **Hidden tab** is skipped and has no position), and 9 for the window's last visible tab when it is the 9th or later. The shortcut's behaviour is the sole authority; visual tab order, pinning and groups only matter insofar as the shortcut honours them.
+The digit (1–9) whose Ctrl+digit shortcut selects a given tab: tabs 1–8 by their place among the window's visible tabs (a **Hidden tab** is skipped and has no position), and 9 for the window's last visible tab when it is the 9th or later. The shortcut's behaviour is the sole authority; visual tab order, pinning and groups only matter insofar as the shortcut honours them. One exception: while a tab group is focused (an experimental browser feature, off by default), the shortcut counts only pinned tabs and that group's, but positions still count every visible tab, because the browser does not reveal the focus.
 _Avoid_: Index, rank
 
 **Tab number**:
