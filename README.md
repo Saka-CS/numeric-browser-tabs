@@ -109,7 +109,7 @@ displays, is checked by hand.
 - `background.js`: service worker; answers "what is my shortcut position?" with
   the position and the mark to show, and pushes both when tabs open, close,
   move or change windows, and to every tab when a saved setting changes;
-  saves custom text still being typed when the popup closes;
+  saves unapplied custom text when the popup closes;
   injects the content script into already-open (non-sleeping) tabs on install,
   extension reload, browser start-up and being turned on; strips the mark
   from every new bookmark (synced and imported ones too), and strips a signed

@@ -103,14 +103,15 @@ function showExamples(id, { settings, customHasTexts, customTexts, customList })
   row.append(...examples);
 }
 
-// A labelled text field, and what the preview calls it. `field` is the name the
-// settings editing module knows it by.
-function textField(field, name, previewName) {
+// A labelled text field, and what the preview calls it. `set` and `field` are
+// what the settings editing module knows it by.
+function textField(set, field, name, previewName) {
   const input = document.createElement('input');
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-describedby', 'limit');
+  input.dataset.set = set;
   input.dataset.field = field;
   input.dataset.previewName = previewName;
   const label = document.createElement('label');
@@ -124,7 +125,7 @@ const nineTexts = {
   inputs: Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
     const position = i + 1;
     const { input, label } = textField(
-      position, position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), String(position));
+      'customTexts', position, position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), String(position));
     fields.append(label);
     return input;
   }),
@@ -158,7 +159,7 @@ const itemOf = (input) => input.closest('#list-fields > *');
 // Adds the list's field for the next tab number, before the last tab's.
 function addNumberedField() {
   const number = listTexts.inputs.length + 1;
-  const { input, item } = listItem(textField(number, `Tab ${number}`, `tab ${number}`));
+  const { input, item } = listItem(textField('customList', number, `Tab ${number}`, `tab ${number}`));
   const { lastTabInput } = listTexts;
   listFields.insertBefore(item, lastTabInput && itemOf(lastTabInput));
   listTexts.inputs.push(input);
@@ -186,7 +187,7 @@ function placeRemoveTab() {
 }
 
 function addLastTabField() {
-  const { input, item } = listItem(textField('last', 'Last tab', 'last tab'));
+  const { input, item } = listItem(textField('customList', 'last', 'Last tab', 'last tab'));
   item.append(removeButton('Remove last tab text', () => {
     editing.removeLastTab();
     addLastTab.focus();
@@ -268,14 +269,14 @@ const isTextField = (target) => target.dataset.field !== undefined;
 
 custom.addEventListener('focusin', ({ target }) => {
   if (!isTextField(target)) return;
-  const key = editing.state().editing;
-  textSets[key].previewed = target;
-  showPreview(key);
+  const { set } = target.dataset;
+  textSets[set].previewed = target;
+  showPreview(set);
 });
 
 function typed({ target }, composing) {
-  const { field } = target.dataset;
-  editing.typeText(field === 'last' ? field : Number(field), target.value, { composing });
+  const { set, field } = target.dataset;
+  editing.typeText(set, field, target.value, { composing });
 }
 
 custom.addEventListener('input', (event) => typed(event, event.isComposing));

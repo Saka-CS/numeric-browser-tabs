@@ -1,7 +1,7 @@
 // Settings editing: what happens to the settings as the user changes them in the
 // popup, no DOM and no browser APIs. It decides what is saved and when, what a
 // failed save undoes, what the custom style's texts start as, and what to report
-// so that text still being typed survives the popup closing.
+// so that unapplied text survives the popup closing.
 // Loads as a classic script in the popup, after core.js (`NumericTabsSettingsEditing`
 // on the global), and via require in Node.
 (function (root) {
@@ -14,12 +14,15 @@
   const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // The custom style's two sets of texts, each by the setting it is saved in:
-  // the value the settings give it, and a typed value as it is to be saved. They
-  // never touch each other's setting.
+  // the value the settings give it, a typed value as it is to be saved, and a value
+  // with the text of one field changed. A field is a shortcut position or tab
+  // number, or 'last' for the list's last-tab text. The sets never touch each
+  // other's setting.
   const TEXT_SETS = {
     customTexts: {
       saved: customStyleTexts,
       clean: (texts) => texts.map(cleanCustomText),
+      withText: (texts, field, text) => texts.with(field - 1, text),
     },
     customList: {
       saved: customList,
@@ -27,6 +30,9 @@
         texts: texts.map(cleanCustomText),
         ...(lastTab !== undefined && { lastTab: cleanCustomText(lastTab) }),
       }),
+      withText: (list, field, text) => (field === 'last'
+        ? { ...list, lastTab: text }
+        : { ...list, texts: list.texts.with(field - 1, text) }),
     },
   };
 
@@ -65,7 +71,19 @@
 
     const setInUse = () => (marksEveryTab(current()) ? 'customList' : 'customTexts');
 
-    async function read() {
+    // Every value storage may have for a setting once the saves under way have
+    // ended, whichever of them fail.
+    const possible = () => [stored, ...saving.map(({ changes }) => ({ ...stored, ...changes }))];
+
+    // Reads the settings, or waits for a read under way, so that choices made
+    // before they are read stay in order.
+    let reading = null;
+    function read() {
+      reading ??= readOnce().finally(() => { reading = null; });
+      return reading;
+    }
+
+    async function readOnce() {
       try {
         const found = await readSettings();
         stored = { ...found, ...stored }; // anything saved here is newer
@@ -93,7 +111,7 @@
       while (saving[0]?.isSaved) Object.assign(stored, saving.shift().changes);
       // Text typed since then, if only a space, stays as typed.
       for (const [key, { saved }] of Object.entries(TEXT_SETS)) {
-        if ([stored, current()].every((settings) => isSame(typed[key], saved(settings)))) delete typed[key];
+        if (possible().every((settings) => isSame(typed[key], saved(settings)))) delete typed[key];
       }
       if (send) report();
       onChange();
@@ -110,8 +128,8 @@
       return marksEveryTab(chosen) ? { customTexts, customList: customList(settings) } : { customTexts };
     }
 
-    // Half-typed text only goes to the background, which saves it if the popup
-    // closes first. A report is every typed text that storage does not have yet,
+    // Unapplied text is also reported to the background, which saves it if the
+    // popup closes first. A report is every typed text that storage does not have yet,
     // as it is to be saved, since a save under way may fail or not get out in
     // time. An idle background is stopped by the browser, ending the connection, so
     // a new one repeats the last report unless it was empty. Text an input method
@@ -121,7 +139,7 @@
     let isComposing = false;
 
     function report() {
-      if (!isComposing) reported = typedChanges(stored, current());
+      if (!isComposing) reported = typedChanges(...possible());
       sendReport();
     }
 
@@ -167,7 +185,7 @@
       async choose(change) {
         if (!isRead) await read();
         tidyTexts();
-        const texts = typedChanges(stored, current());
+        const texts = typedChanges(...possible());
         const start = customStart(change, { ...current(), ...texts });
         const saved = save({ ...change, ...texts, ...start });
         onChange();
@@ -177,15 +195,11 @@
         onChange();
       },
 
-      // The user typed in a field of the set being edited: the one for a shortcut
-      // position or tab number, or 'last' for the list's last-tab text. `composing`
-      // says an input method is still composing it.
-      typeText(field, text, { composing = false } = {}) {
-        const key = setInUse();
-        const texts = textsOf(key);
-        if (key === 'customTexts') typed[key] = texts.with(field - 1, text);
-        else if (field === 'last') typed[key] = { ...texts, lastTab: text };
-        else typed[key] = { ...texts, texts: texts.texts.with(field - 1, text) };
+      // The user typed in a field of a text set, given by its setting: the set may
+      // no longer be the one being edited, since a choice that fails hides a field
+      // while an input method is composing in it. `composing` says it still is.
+      typeText(key, field, text, { composing = false } = {}) {
+        typed[key] = TEXT_SETS[key].withText(textsOf(key), field, text);
         isComposing = composing;
         if (!composing) report();
         onChange();
@@ -220,11 +234,12 @@
       // typed and which of them is being edited (its setting, or null for
       // neither), whether the custom style has texts yet, and what went wrong.
       // Settings that could not be read are the defaults with the choices made
-      // since, and the custom style's texts are then unknown.
+      // since, and the custom style's texts are then unknown. Until the first read
+      // ends, the style is null.
       state() {
         const settings = current();
-        const inUse = markStyleInUse(settings).id;
-        const style = isRead ? inUse : settings.markStyle ?? inUse;
+        let style = markStyleInUse(settings).id;
+        if (!isRead) style = settings.markStyle ?? (readFailed ? style : null);
         const isCustom = style === CUSTOM_MARK_STYLE.id;
         let problem = '';
         if (saveFailed) problem = 'Your choice could not be saved. Try again.';

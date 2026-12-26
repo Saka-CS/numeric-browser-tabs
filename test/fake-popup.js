@@ -11,10 +11,11 @@ const settle = () => new Promise(setImmediate);
 // `popup.writes` or `popup.reads` until the test calls its finish() or fail().
 // A held read finishes with what storage held when it began, as the browser runs
 // storage calls in the order they were made. failReads and failWrites make them
-// fail by themselves. `popup.written` lists every write asked for.
-async function openPopup(settings = {}, { failReads = false } = {}) {
+// fail by themselves. holdFirstRead gives the popup before its settings are read.
+// `popup.written` lists every write asked for.
+async function openPopup(settings = {}, { failReads = false, holdFirstRead = false } = {}) {
   let connection = null; // the background's end: its last report, and onDisconnect
-  let holdsReads = false;
+  let holdsReads = holdFirstRead;
   let holdsWrites = false;
   const operation = (run, held, waiting, fails) => new Promise((resolve, reject) => {
     const op = {
@@ -73,7 +74,10 @@ async function openPopup(settings = {}, { failReads = false } = {}) {
     onChange: () => { popup.changes++; },
   });
   popup.state = popup.editing.state;
-  await popup.editing.load();
+  // The user typing in a field that is shown.
+  popup.type = (...typed) => popup.editing.typeText(popup.state().editing, ...typed);
+  const loading = popup.editing.load();
+  if (!holdFirstRead) await loading;
   return popup;
 }
 
