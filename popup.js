@@ -46,6 +46,7 @@ const exampleTitle = (text) => (text ? `${text} GitHub` : 'GitHub');
 function exampleTab(text) {
   const tab = document.createElement('span');
   tab.className = 'tab';
+  tab.dir = 'auto'; // as the browser lays out a tab's title
   tab.textContent = exampleTitle(text);
   return tab;
 }
@@ -112,6 +113,7 @@ function showExamples(id, { settings, customHasTexts, customTexts, customList })
 function textField(set, field, name, previewName) {
   const input = document.createElement('input');
   input.type = 'text';
+  input.dir = 'auto';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-describedby', 'limit');
