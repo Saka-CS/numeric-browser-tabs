@@ -41,6 +41,7 @@ body {
 }
 
 header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -50,6 +51,20 @@ h1 {
   margin: 0;
   font-size: 15px;
   font-weight: 650;
+}
+
+/* Covers the header rather than adding a line, which would make the tallest
+   layouts scroll. */
+#problem {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  color: var(--problem);
+  line-height: 24px;
+}
+
+#problem:not(:empty) {
+  background: var(--surface);
 }
 
 /* The popup's own sections, underlined so they do not look like the example
@@ -440,13 +455,4 @@ legend {
 /* Belongs to the option above it, so it starts where that option's text does. */
 #keep-last {
   margin: 4px 0 0 24px;
-}
-
-#problem {
-  margin: 8px 8px 0;
-  color: var(--problem);
-}
-
-#problem:empty {
-  margin: 0;
 }
