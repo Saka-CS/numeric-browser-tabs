@@ -214,10 +214,10 @@ test('marking an already-marked title never stacks marks, whatever the old style
 });
 
 test('a renamed bookmark loses a signed mark only', () => {
-  assert.equal(core.bookmarkRenameDecision(`${S}[1]${S} GitHub`), 'GitHub');
-  assert.equal(core.bookmarkRenameDecision(`${S}1.${S}`), '');
+  assert.equal(core.signedMarkDecision(`${S}[1]${S} GitHub`), 'GitHub');
+  assert.equal(core.signedMarkDecision(`${S}1.${S}`), '');
   for (const title of ['GitHub', '¹ Notes', '1. Introduction', `${S}1 Docs`, `Docs ${S}1${S} more`, '']) {
-    assert.equal(core.bookmarkRenameDecision(title), null, JSON.stringify(title));
+    assert.equal(core.signedMarkDecision(title), null, JSON.stringify(title));
   }
 });
 

@@ -262,12 +262,12 @@ test('a full load whose load event beats the first position reply is padded on l
 });
 
 test('title mutations are queued until flushed, and flushing lets the observer re-mark a page rewrite', () => {
-  const { page, browser, flushTitleChanges } = loadPage({ title: 'Docs' });
+  const { page, browser, flushTitleChanges, settle } = loadPage({ title: 'Docs' });
   browser.releaseNext(1);
 
-  // Deliver the notices queued by the padding and mark writes: our own writes
-  // are seen, but nothing more is written in response.
-  flushTitleChanges();
+  // Deliver the notices queued by the padding and mark writes, and by the app
+  // name they lead to, until none is left.
+  settle();
   const writesBeforeRewrite = page.writes.length;
   assert.equal(page.pendingTitleChanges, 0);
 
@@ -881,8 +881,24 @@ test('a copy taking over from an earlier version, which gave no app name, still 
 test('an orphaned copy takes the app name away when the page sets a new title', () => {
   const { page, browser } = loadedPage('Docs');
   browser.becomeOrphan();
+  page.changeBody();
+  page.settle();
+  assert.deepEqual(page.appNames, ['Docs'], 'the title still shows the mark');
   page.setTitle('Guide');
   page.settle();
   assert.equal(page.title, 'Guide');
   assert.deepEqual(page.appNames, []);
+});
+
+test('a page that writes its own app name into the given tag keeps it, also after a takeover', () => {
+  const { page, seam } = loadedPage('Docs');
+  page.editAppName('Docs App');
+  seam.rewriteTitle('Guide');
+  assert.deepEqual(page.appNames, ['Docs App']);
+
+  const other = loadedPage('Docs');
+  other.page.editAppName('Docs App');
+  other.reinject();
+  other.seam.rewriteTitle('Guide');
+  assert.deepEqual(other.page.appNames, ['Docs App']);
 });

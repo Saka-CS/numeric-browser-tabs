@@ -531,11 +531,11 @@
     return own === title ? null : own;
   }
 
-  // Bookmark rename decision: the name to give a bookmark that was just renamed,
+  // Signed mark decision: the name to give a bookmark that was just renamed,
   // or null to leave it alone. Only a signed mark is stripped: a plain
   // superscript digit and space may have been typed by hand. Reading list
   // entries, new or changed, follow the same rule.
-  function bookmarkRenameDecision(title) {
+  function signedMarkDecision(title) {
     return title.startsWith(SIGNATURE) ? newBookmarkDecision(title) : null;
   }
 
@@ -545,7 +545,7 @@
     PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, showsLastTabMark,
     customStyleTexts, customList,
     cleanCustomText, placementsByTabId, markOf, markTitle, ownTitleOf, createTabTitle, newBookmarkDecision,
-    bookmarkRenameDecision,
+    signedMarkDecision,
     createContestTracker, historyPaddingTitles,
   };
 

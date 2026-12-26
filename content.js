@@ -1,6 +1,7 @@
 // Content script (glue): wires page and browser events to one title module
-// (core.js), which owns all title state, timers, decisions and writes. Top
-// frame only.
+// (core.js), which owns all title state, timers, decisions and writes. It also
+// gives a marked page a clean name to be installed as an app under. Top frame
+// only.
 //
 // This script may run more than once in a tab (the background injects it into
 // open tabs on install, reload, startup and being turned on). The newest copy
@@ -54,47 +55,54 @@
     document.removeEventListener('DOMContentLoaded', domContentLoaded);
     window.removeEventListener('load', loaded);
     globalThis.navigation?.removeEventListener('currententrychange', currentEntryChanged);
-    observer.disconnect();
   }
+  globalThis.__numericTabsContent = {
+    stop() {
+      stop();
+      observer.disconnect();
+    },
+    addedAppName: () => added,
+  };
 
   // Installing a page as an app names the app after its application-name tag,
   // or else after its title, mark included. So while a page shows a mark and
-  // gives no such name itself, it carries a tag with its own title. A copy that
-  // takes over takes the tag over too, or it would pass for the page's own.
-  const APP_NAMES = 'meta[name="application-name" i][content]:not([content=""])';
-  let appNameTag = previous?.appNameTag?.() ?? null;
-  globalThis.__numericTabsContent = { stop, appNameTag: () => appNameTag };
+  // gives no such name itself, it carries a tag with its own title.
+  const APP_NAME_SELECTOR = 'meta[name="application-name" i][content]:not([content=""])';
+  // The tag this extension added and the name it wrote there, or null. A copy
+  // that takes over takes it over too, or it would pass for the page's own.
+  let added = previous?.addedAppName?.() ?? null;
 
   function updateAppName() {
     const { head, title } = document;
     if (!head) return;
-    const isNamedByPage = [...head.querySelectorAll(APP_NAMES)].some((tag) => tag !== appNameTag);
+    // The page wrote its own name into the tag, so the tag is the page's now.
+    if (added && added.tag.content !== added.name) added = null;
+    const isNamedByPage = [...head.querySelectorAll(APP_NAME_SELECTOR)]
+      .some((tag) => tag !== added?.tag);
     if (isNamedByPage || markOf(title) === null) {
-      appNameTag?.remove();
-      appNameTag = null;
+      added?.tag.remove();
+      added = null;
       return;
     }
     const name = ownTitleOf(title);
     // Up to date, or removed by the page, which is not fought over it.
-    if (appNameTag?.content === name) return;
-    if (appNameTag === null) {
-      appNameTag = document.createElement('meta');
-      appNameTag.name = 'application-name';
-    }
-    appNameTag.content = name;
-    if (!appNameTag.isConnected) head.append(appNameTag);
+    if (added?.name === name) return;
+    const tag = added?.tag ?? document.createElement('meta');
+    tag.name = 'application-name';
+    tag.content = name;
+    if (!tag.isConnected) head.append(tag);
+    added = { tag, name };
   }
 
   // Watches the whole document rather than just <title>, because a page may
   // have no <title> yet, add one later, or replace it outright.
+  // A copy that lost the extension only keeps the app name right, until the page
+  // sets a title without the mark.
   const observer = new MutationObserver(() => {
-    if (orphaned()) {
-      stop();
-      updateAppName(); // no copy will be watching for a later title
-      return;
-    }
-    tabTitle.titleChanged();
+    if (!stopped && orphaned()) stop();
+    if (!stopped) tabTitle.titleChanged();
     updateAppName();
+    if (stopped && !added) observer.disconnect();
   });
   observer.observe(document, { subtree: true, childList: true, characterData: true });
   // A mark kept from an earlier copy was there before the observer.

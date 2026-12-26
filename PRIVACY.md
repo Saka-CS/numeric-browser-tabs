@@ -37,6 +37,10 @@ Your browser saves history, bookmarks and the Reading list as usual, including
 titles and names the extension has changed, and may sync them if you use browser
 sync.
 
+The mark can still be saved in two places the extension cannot clean: a shortcut
+made with "Create shortcut…", and a site added to Brave's sidebar. You can rename
+both yourself; replace the whole name, because a mark has invisible characters.
+
 ## Sharing
 
 The extension does not sell or transfer your data to anyone. Because the mark

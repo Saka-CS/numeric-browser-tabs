@@ -10,7 +10,7 @@ importScripts('core.js');
 
 const {
   placementsByTabId, isSleeping, tabUpdateNeedsPosition, newBookmarkDecision,
-  bookmarkRenameDecision,
+  signedMarkDecision,
 } = self.NumericTabsCore;
 
 // The settings the user chose in the popup, or none when they cannot be read,
@@ -68,7 +68,7 @@ async function stripMarkFromNewBookmark(id, { title, url }) {
 async function stripMarkFromRenamedBookmark(id, { title, url }) {
   // A change event that doesn't touch the name has no title.
   if (!url || title === undefined) return;
-  const newTitle = bookmarkRenameDecision(title);
+  const newTitle = signedMarkDecision(title);
   if (newTitle !== null) await chrome.bookmarks.update(id, { title: newTitle });
 }
 
@@ -79,7 +79,7 @@ chrome.bookmarks.onChanged.addListener(stripMarkFromRenamedBookmark);
 // a signed mark, whenever they are added or changed, synced ones included. Not
 // every browser has the API. An entry may be gone before it is cleaned.
 async function stripMarkFromReadingListEntry({ url, title }) {
-  const newTitle = bookmarkRenameDecision(title);
+  const newTitle = signedMarkDecision(title);
   if (newTitle !== null) {
     await chrome.readingList.updateEntry({ url, title: newTitle }).catch(() => {});
   }

@@ -71,8 +71,8 @@ change them once saved:
 - **Brave's sidebar** saves the marked title of a site you add. Right-click the
   item and choose **Edit…** to rename it.
 
-Replace the whole name rather than deleting the number: a mark also has invisible
-characters. An app installed under a marked name by an earlier version keeps it
+Replace the whole name rather than deleting the visible part of the mark, which
+also has invisible characters. An app installed under a marked name by an earlier version keeps it
 until you install it again.
 
 ## Privacy
@@ -106,8 +106,9 @@ node --test
 The tests cover `core.js`, including the unified `createTabTitle` module that
 owns all title state, timers, history padding, the pre-padding hold and contest
 tracking and is the only writer of the page title, and `background.js`'s
-bookmark handling, messages to tabs and injection into open tabs against a fake
-browser. `content.js` is thin event and timer wiring only; its page seam is
+bookmark and Reading list handling, messages to tabs and injection into open tabs
+against a fake browser. `content.js` is thin event and timer wiring, plus the app
+name it gives a marked page; its page seam is
 tested automatically by running the real content script and core against a fake
 page and browser. `settings-editing.js` is tested against in-memory storage whose
 reads and writes can fail or end in any order. The rest of the popup, which only
@@ -150,7 +151,7 @@ displays, is checked by hand.
   name of its own, it also gives the page one, its own title, in an
   `application-name` tag, so installing it as an app saves a clean name.
 - `test/`: `node --test` suite for `core.js`, for `settings-editing.js` against
-  in-memory storage, for `background.js` bookmark handling,
+  in-memory storage, for `background.js` bookmark and Reading list handling,
   messages to tabs and injection into open tabs against a fake browser, and
   automated page-seam tests for `content.js` against a fake page and browser.
 

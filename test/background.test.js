@@ -939,7 +939,7 @@ test('a Reading list entry whose title gains a mark later loses it', async () =>
   assert.equal(browser.readingList()[0].title, 'Fire');
 });
 
-test('a Reading list entry whose real title only looks marked is left alone', async () => {
+test('a Reading list entry whose own title only looks marked is left alone', async () => {
   const browser = loadBackground([]);
   const titles = ['¹ Notes', '1. Introduction', '① First', 'GitHub \u2063①\u2063 '];
   titles.forEach((title, i) => browser.addToReadingList(title, `https://${i}.test/`));

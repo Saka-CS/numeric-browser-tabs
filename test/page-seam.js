@@ -59,7 +59,7 @@ function createFakePage({
   let loadState = readyState;
   let currentUrl = url;
 
-  // Every title change, the extension's or the page's own, is a mutation the
+  // Every title or tag change, the extension's or the page's own, is a mutation the
   // observer notices only when the test flushes it, as a browser delivers
   // MutationObserver callbacks asynchronously rather than inside the write.
   function titleMutated() {
@@ -73,18 +73,24 @@ function createFakePage({
     const tag = {
       ...fields,
       get isConnected() { return headTags.includes(tag); },
-      remove() { headTags = headTags.filter((other) => other !== tag); },
+      remove() {
+        headTags = headTags.filter((other) => other !== tag);
+        titleMutated();
+      },
     };
     return tag;
   };
   document.createElement = () => createTag();
   document.head = hasHead ? {
-    append: (tag) => { headTags.push(tag); },
+    append: (tag) => { headTags.push(tag); titleMutated(); },
     // The one query made: the tags that give the page an app name. Like the
     // browser, it passes over a blank one.
     querySelectorAll: () => headTags.filter(({ name, content }) => name === 'application-name' && content),
   } : null;
-  const addAppName = (content) => headTags.push(createTag({ name: 'application-name', content }));
+  const addAppName = (content) => {
+    headTags.push(createTag({ name: 'application-name', content }));
+    titleMutated();
+  };
   appNames.forEach(addAppName);
 
   Object.defineProperties(document, {
@@ -137,7 +143,9 @@ function createFakePage({
   // Flushes until no title notice is left, for tests that do not control the
   // timing by hand. The content script's own writes settle without more writes.
   function settle() {
-    while (flushTitleChanges());
+    for (let rounds = 0; flushTitleChanges(); rounds++) {
+      if (rounds > 100) throw new Error('the content script keeps reacting to its own changes');
+    }
   }
 
   return {
@@ -163,7 +171,15 @@ function createFakePage({
     addAppName,
     clearHead() {
       headTags = [];
+      titleMutated();
     },
+    // The page writing its app name into the first tag it finds. An attribute
+    // change, which the content script does not observe.
+    editAppName(content) {
+      headTags[0].content = content;
+    },
+    // A change elsewhere in the document.
+    changeBody: titleMutated,
     flushTitleChanges,
     settle,
     // The page setting its own title: a real mutation, but not a title write
