@@ -95,11 +95,10 @@
       return change.isSaved;
     }
 
-    // What the custom style starts with, to save along with a choice that brings up
-    // its nine texts or its list for the first time, so a later change to the one
-    // never changes the other.
-    function customStart(change) {
-      const settings = current();
+    // What the custom style starts with under the given settings, to save along
+    // with a choice that brings up its nine texts or its list for the first time,
+    // so a later change to the one never changes the other.
+    function customStart(change, settings) {
       const chosen = { ...settings, ...change };
       // If the settings cannot be read, saved custom texts must not be replaced.
       if (!settings || chosen.markStyle !== CUSTOM_MARK_STYLE.id) return {};
@@ -130,12 +129,16 @@
       send(reported);
     }
 
-    function applyTexts() {
+    function tidyTexts() {
       isComposing = false;
-      const changes = typedChanges(current());
       for (const [key, { clean }] of Object.entries(TEXT_SETS)) {
         if (typed[key]) typed[key] = clean(typed[key]);
       }
+    }
+
+    function applyTexts() {
+      tidyTexts();
+      const changes = typedChanges(current());
       if (Object.keys(changes).length > 0) save(changes);
       onChange();
     }
@@ -155,10 +158,14 @@
         onChange();
       },
 
-      // Saves a new style or option.
+      // Saves a new style or option, along with any text storage does not have
+      // yet, which a new list can start from.
       async choose(change) {
         if (!stored) await read();
-        const isSaved = save({ ...change, ...customStart(change) });
+        tidyTexts();
+        const texts = typedChanges(stored, current());
+        const start = customStart(change, stored && { ...current(), ...texts });
+        const isSaved = save({ ...change, ...texts, ...start });
         if (stored) onChange();
         if (await isSaved && stored) return;
         await read();
@@ -197,7 +204,7 @@
 
       // The last tab's text starts as the one the nine have for it.
       addLastTab() {
-        changeList({ ...textsOf('customList'), lastTab: customStyleTexts(current()).at(-1) });
+        changeList({ ...textsOf('customList'), lastTab: cleanCustomText(textsOf('customTexts').at(-1)) });
       },
 
       removeLastTab() {

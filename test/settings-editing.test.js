@@ -319,3 +319,38 @@ test('text typed again while two saves are under way is not taken for the first 
   await popup.writes[1].finish();
   assert.deepEqual(popup.close().customTexts, nineWith('x'));
 });
+
+// Choices made while a text is unapplied.
+
+test('a choice saves the unapplied text too, and a new list starts from it', async () => {
+  const popup = await openPopup(custom);
+  popup.failWrites = true;
+  popup.editing.typeText(1, 'new');
+  popup.editing.applyTexts();
+  await popup.settle();
+  popup.failWrites = false;
+  await popup.editing.choose({ markEveryTab: true });
+  assert.deepEqual(popup.stored, {
+    markStyle: 'custom', markEveryTab: true, customTexts: nineWith('new'), customList: { texts: ['new'] },
+  });
+  assert.equal(popup.written.length, 2, 'in the same write');
+});
+
+test('choosing a preset saves the unapplied text too', async () => {
+  const popup = await openPopup(custom);
+  popup.editing.typeText(1, 'new ');
+  await popup.editing.choose({ markStyle: 'plain' });
+  assert.deepEqual(popup.stored, { markStyle: 'plain', customTexts: nineWith('new') });
+  assert.deepEqual(popup.state().customTexts, nineWith('new'));
+});
+
+test('the last-tab text starts as the ninth text as typed', async () => {
+  const popup = await openPopup(custom);
+  popup.failWrites = true;
+  popup.editing.typeText(9, 'end');
+  popup.editing.applyTexts();
+  popup.holdWrites();
+  popup.editing.choose({ markEveryTab: true });
+  popup.editing.addLastTab();
+  assert.equal(popup.state().customList.lastTab, 'end');
+});
