@@ -5,12 +5,12 @@
   'use strict';
 
   const LAST_TAB_POSITION = 9;
-  const MARKED_BY_INDEX = 8; // tabs 1-8 are reached by their index
+  const LAST_POSITION_BY_NUMBER = 8; // tabs 1-8 are reached by their tab number
 
   // The shortcut position (1-9) of the visible tab with a given tab number, or
   // null where no Ctrl+digit reaches it. Unmarkable tabs count like any other.
   function shortcutPosition(number, visibleCount) {
-    if (number <= MARKED_BY_INDEX) return number;
+    if (number <= LAST_POSITION_BY_NUMBER) return number;
     return number === visibleCount ? LAST_TAB_POSITION : null;
   }
 
@@ -115,8 +115,8 @@
 
   // What a mark style, by its id, looks like under the saved settings, in use or
   // not: textForTab gives its text for a tab, blank or missing for none. A tab is
-  // { number: its tab number, position: its shortcut position, isLast: whether it
-  // is the window's last visible tab }, the first two null for none.
+  // { number: its tab number, position: its shortcut position or null for none,
+  // isLast: whether it is the window's last visible tab }.
   function markStyleById(id, settings) {
     const everyTab = marksEveryTab(settings);
     if (id === CUSTOM_MARK_STYLE.id) {
