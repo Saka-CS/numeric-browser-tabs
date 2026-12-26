@@ -354,3 +354,34 @@ test('the last-tab text starts as the ninth text as typed', async () => {
   popup.editing.addLastTab();
   assert.equal(popup.state().customList.lastTab, 'end');
 });
+
+test('settings that cannot be read are said to be, until they are', async () => {
+  const popup = await openPopup({ markStyle: 'plain' }, { failReads: true });
+  assert.equal(popup.state().problem, 'Your settings could not be read.');
+  assert.equal(popup.state().style, 'circled');
+  popup.failReads = false;
+  await popup.editing.choose({ keepLastTabMark: true });
+  assert.equal(popup.state().problem, '');
+  assert.equal(popup.state().style, 'plain');
+});
+
+test('a choice saved while the settings cannot be read is shown, without the texts', async () => {
+  const popup = await openPopup(custom, { failReads: true });
+  await popup.editing.choose({ markStyle: 'dotted' });
+  assert.equal(popup.state().style, 'dotted');
+  assert.equal(popup.state().problem, 'Your settings could not be read.');
+  await popup.editing.choose({ markStyle: 'custom' });
+  await popup.editing.choose({ markEveryTab: true });
+  assert.equal(popup.state().style, 'custom');
+  assert.equal(popup.state().settings.markEveryTab, true);
+  assert.equal(popup.state().editing, null);
+  assert.equal(popup.state().customHasTexts, false);
+});
+
+test('a choice that cannot be saved either goes back, and that is what is said', async () => {
+  const popup = await openPopup({}, { failReads: true });
+  popup.failWrites = true;
+  await popup.editing.choose({ markStyle: 'dotted' });
+  assert.equal(popup.state().style, 'circled');
+  assert.equal(popup.state().problem, 'Your choice could not be saved. Try again.');
+});

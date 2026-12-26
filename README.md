@@ -93,7 +93,9 @@ tracking and is the only writer of the page title, and `background.js`'s
 bookmark handling, messages to tabs and injection into open tabs against a fake
 browser. `content.js` is thin event and timer wiring only; its page seam is
 tested automatically by running the real content script and core against a fake
-page and browser. The popup is checked by hand.
+page and browser. `settings-editing.js` is tested against in-memory storage whose
+reads and writes can fail or end in any order. The rest of the popup, which only
+displays, is checked by hand.
 
 ## Files
 
@@ -114,15 +116,21 @@ page and browser. The popup is checked by hand.
   mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble
   writes the marked name back when it closes, edited or not). Renames to
   anything else, a hand-typed `¹ Notes` included, are left alone.
+- `settings-editing.js`: what happens to the settings as the user changes them in
+  the popup, without the DOM or browser APIs: what is saved and when, what a
+  failed save undoes, what the custom texts and the custom list start as, and what
+  to report so that unapplied text survives the popup closing. Loaded by the popup,
+  and via `require` in Node.
 - `popup.html`, `popup.css`, `popup.js`: the toolbar popup, with its Marks and
-  About tabs. It only saves the chosen mark style, the custom texts, the custom
-  list and the options for marking every tab; `background.js` sees the change and
-  re-marks every tab. Text still being typed is reported to `background.js`,
-  which saves it if the popup closes first.
+  About tabs. It passes what the user does to `settings-editing.js` and shows the
+  state that gives back; `background.js` sees the saved settings change and
+  re-marks every tab. Unapplied text is reported to `background.js`, which saves
+  it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes.
-- `test/`: `node --test` suite for `core.js`, `background.js` bookmark handling,
+- `test/`: `node --test` suite for `core.js`, for `settings-editing.js` against
+  in-memory storage, for `background.js` bookmark handling,
   messages to tabs and injection into open tabs against a fake browser, and
   automated page-seam tests for `content.js` against a fake page and browser.
 

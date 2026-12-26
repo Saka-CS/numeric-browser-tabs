@@ -35,16 +35,19 @@
   // the background and gives the function that sends it a report: the settings to
   // save if the popup closes. onChange() is called whenever state() may differ.
   function createSettingsEditing({ readSettings, writeSettings, connect, onChange }) {
-    // The settings as storage has them, or null until they have been read, and the
-    // changes being saved, oldest first, each { changes, isSaved }.
-    let stored = null;
+    // The settings as storage has them, or until they have been read only those
+    // saved here, and the changes being saved, oldest first, each
+    // { changes, isSaved }.
+    let stored = {};
+    let isRead = false;
     const saving = [];
     const typed = {}; // each text set as typed, by its setting, until it is saved so
-    let problem = '';
+    let readFailed = false;
+    let saveFailed = false;
 
     // The settings with the changes being saved, so a choice made before a save ends
     // builds on it.
-    const current = () => stored && Object.assign({}, stored, ...saving.map(({ changes }) => changes));
+    const current = () => Object.assign({}, stored, ...saving.map(({ changes }) => changes));
 
     const textsOf = (key) => typed[key] ?? TEXT_SETS[key].saved(current());
 
@@ -64,25 +67,27 @@
 
     async function read() {
       try {
-        stored ??= await readSettings();
+        const found = await readSettings();
+        stored = { ...found, ...stored }; // anything saved here is newer
+        isRead = true;
+        readFailed = false;
       } catch {
-        // Unread settings are shown as the defaults.
+        readFailed = true;
       }
     }
 
-    // Saves changed settings in one write, and says whether that worked. The write
-    // starts at once, since the popup may close at any moment. If it fails, only
-    // its own changes are undone.
+    // Saves changed settings in one write. The write starts at once, since the
+    // popup may close at any moment. If it fails, only its own changes are undone.
     async function save(changes) {
-      problem = '';
+      saveFailed = false;
       const change = { changes, isSaved: false };
-      if (stored) saving.push(change);
+      saving.push(change);
       try {
         await writeSettings(changes);
         change.isSaved = true;
       } catch {
-        if (saving.includes(change)) saving.splice(saving.indexOf(change), 1);
-        problem = 'Your choice could not be saved. Try again.';
+        saving.splice(saving.indexOf(change), 1);
+        saveFailed = true;
       }
       // An older change still being saved must not end up over a newer one.
       while (saving[0]?.isSaved) Object.assign(stored, saving.shift().changes);
@@ -92,7 +97,6 @@
       }
       if (send) report();
       onChange();
-      return change.isSaved;
     }
 
     // What the custom style starts with under the given settings, to save along
@@ -101,7 +105,7 @@
     function customStart(change, settings) {
       const chosen = { ...settings, ...change };
       // If the settings cannot be read, saved custom texts must not be replaced.
-      if (!settings || chosen.markStyle !== CUSTOM_MARK_STYLE.id) return {};
+      if (!isRead || chosen.markStyle !== CUSTOM_MARK_STYLE.id) return {};
       const customTexts = customStyleTexts(settings);
       return marksEveryTab(chosen) ? { customTexts, customList: customList(settings) } : { customTexts };
     }
@@ -161,13 +165,14 @@
       // Saves a new style or option, along with any text storage does not have
       // yet, which a new list can start from.
       async choose(change) {
-        if (!stored) await read();
+        if (!isRead) await read();
         tidyTexts();
         const texts = typedChanges(stored, current());
-        const start = customStart(change, stored && { ...current(), ...texts });
-        const isSaved = save({ ...change, ...texts, ...start });
-        if (stored) onChange();
-        if (await isSaved && stored) return;
+        const start = customStart(change, { ...current(), ...texts });
+        const saved = save({ ...change, ...texts, ...start });
+        onChange();
+        await saved;
+        if (isRead) return;
         await read();
         onChange();
       },
@@ -214,15 +219,21 @@
       // What the popup shows: the settings, the style in use, both text sets as
       // typed and which of them is being edited (its setting, or null for
       // neither), whether the custom style has texts yet, and what went wrong.
+      // Settings that could not be read are the defaults with the choices made
+      // since, and the custom style's texts are then unknown.
       state() {
         const settings = current();
-        const style = markStyleInUse(settings).id;
+        const inUse = markStyleInUse(settings).id;
+        const style = isRead ? inUse : settings.markStyle ?? inUse;
         const isCustom = style === CUSTOM_MARK_STYLE.id;
+        let problem = '';
+        if (saveFailed) problem = 'Your choice could not be saved. Try again.';
+        else if (readFailed) problem = 'Your settings could not be read.';
         return {
-          settings: settings ?? {},
+          settings,
           style,
-          editing: isCustom ? setInUse() : null,
-          customHasTexts: isCustom || settings?.customTexts !== undefined,
+          editing: isRead && isCustom ? setInUse() : null,
+          customHasTexts: isRead && (isCustom || settings.customTexts !== undefined),
           customTexts: textsOf('customTexts'),
           customList: textsOf('customList'),
           problem,
