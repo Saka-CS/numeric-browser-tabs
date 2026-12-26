@@ -14,8 +14,10 @@ const { signed, marked } = require('./title-helpers.js');
 // tabs were read.
 // `settings` is what the extension's local storage holds at the start, and
 // `groups` the tab groups, each { id, windowId, collapsed }. `hasOnEnabled` is
-// false for a browser without the runtime.onEnabled event.
-function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = true } = {}) {
+// false for a browser without the runtime.onEnabled event. `readingList` is what
+// the Reading list, also a store with events, holds at the start, each
+// { url, title, hasBeenRead }, or null for a browser without that API.
+function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = true, readingList = [] } = {}) {
   const listeners = new Map();
   const running = [];
   const event = (name) => ({
@@ -39,6 +41,17 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
     fire('bookmarks.onChanged', id, { title, url: bookmarks.get(id).url });
   };
 
+  const entries = new Map((readingList ?? []).map((entry) => [entry.url, { ...entry }]));
+  // Like the real one, writing the title an entry already has is no change.
+  const updateEntry = (url, changes) => {
+    if (!entries.has(url)) throw new Error('URL not found.');
+    const before = entries.get(url);
+    const after = { ...before, ...changes };
+    if (after.title === before.title && after.hasBeenRead === before.hasBeenRead) return;
+    entries.set(url, after);
+    fire('readingList.onEntryUpdated', { ...after });
+  };
+
   let storageFails = false;
   // Any write to storage, by the popup or the extension itself.
   const saveAll = (newSettings) => {
@@ -59,7 +72,7 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
       },
       onChanged: event('storage.onChanged'),
     },
-    runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: unusedEvent(), onStartup: unusedEvent(), onEnabled: hasOnEnabled ? event('runtime.onEnabled') : undefined },
+    runtime: { onMessage: event('runtime.onMessage'), onConnect: event('runtime.onConnect'), onInstalled: event('runtime.onInstalled'), onStartup: unusedEvent(), onEnabled: hasOnEnabled ? event('runtime.onEnabled') : undefined },
     scripting: {
       executeScript: async ({ target, files }) => { injected.push({ tabId: target.tabId, files: plain(files) }); },
     },
@@ -83,6 +96,12 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
       onChanged: event('bookmarks.onChanged'),
       update: async (id, { title }) => writeTitle(id, title),
     },
+    readingList: readingList === null ? undefined : {
+      onEntryAdded: event('readingList.onEntryAdded'),
+      onEntryUpdated: event('readingList.onEntryUpdated'),
+      query: async () => [...entries.values()].map((entry) => ({ ...entry })),
+      updateEntry: async ({ url, ...changes }) => updateEntry(url, plain(changes)),
+    },
   };
 
   const context = vm.createContext({ chrome });
@@ -103,6 +122,14 @@ function loadBackground(openTabs, { settings = {}, groups = [], hasOnEnabled = t
     },
     // A later write to its name: the Ctrl+D bubble closing, or the user.
     rename: writeTitle,
+    // The browser saving a page to the Reading list, or syncing one in.
+    addToReadingList(title, url, hasBeenRead = false) {
+      entries.set(url, { url, title, hasBeenRead });
+      fire('readingList.onEntryAdded', { url, title, hasBeenRead });
+    },
+    updateReadingList: updateEntry,
+    removeFromReadingList: (url) => entries.delete(url),
+    readingList: () => [...entries.values()],
     fire,
     sent,
     injected,
@@ -889,4 +916,63 @@ test('cleaning up new and renamed bookmarks never reads the open tabs', async ()
   await browser.settle();
   assert.equal(browser.titleOf(id), 'My example');
   assert.equal(browser.tabReads(), 0);
+});
+
+// The Reading list saves a tab's title, mark included, as a bookmark does.
+
+test('a page added to the Reading list loses its mark in any style and stays read or unread', async () => {
+  const browser = loadBackground([]);
+  browser.addToReadingList('\u2063①\u2063 Fire', 'https://a.test/');
+  browser.addToReadingList('\u2063my tab\u2063 1. Introduction', 'https://b.test/', true);
+  await browser.settle();
+  assert.deepEqual(browser.readingList(), [
+    { url: 'https://a.test/', title: 'Fire', hasBeenRead: false },
+    { url: 'https://b.test/', title: '1. Introduction', hasBeenRead: true },
+  ]);
+});
+
+test('a Reading list entry whose title gains a mark later loses it', async () => {
+  const browser = loadBackground([]);
+  browser.addToReadingList('Fire', 'https://a.test/');
+  browser.updateReadingList('https://a.test/', { title: '\u2063②\u2063 Fire' });
+  await browser.settle();
+  assert.equal(browser.readingList()[0].title, 'Fire');
+});
+
+test('a Reading list entry whose real title only looks marked is left alone', async () => {
+  const browser = loadBackground([]);
+  const titles = ['¹ Notes', '1. Introduction', '① First', 'GitHub \u2063①\u2063 '];
+  titles.forEach((title, i) => browser.addToReadingList(title, `https://${i}.test/`));
+  await browser.settle();
+  assert.deepEqual(browser.readingList().map(({ title }) => title), titles);
+});
+
+test('installing, updating or turning on the extension cleans the marks already in the Reading list', async () => {
+  for (const event of ['runtime.onInstalled', 'runtime.onEnabled']) {
+    const browser = loadBackground([], { readingList: [
+      { url: 'https://a.test/', title: '\u2063①\u2063 Fire', hasBeenRead: true },
+      { url: 'https://b.test/', title: '¹ Notes', hasBeenRead: false },
+    ] });
+    browser.fire(event);
+    await browser.settle();
+    assert.deepEqual(browser.readingList(), [
+      { url: 'https://a.test/', title: 'Fire', hasBeenRead: true },
+      { url: 'https://b.test/', title: '¹ Notes', hasBeenRead: false },
+    ], event);
+  }
+});
+
+test('a Reading list entry removed before it is cleaned is no error', async () => {
+  const browser = loadBackground([]);
+  browser.addToReadingList('\u2063①\u2063 Fire', 'https://a.test/');
+  browser.removeFromReadingList('https://a.test/');
+  await browser.settle();
+  assert.deepEqual(browser.readingList(), []);
+});
+
+test('a browser without a Reading list still gets marks', async () => {
+  const browser = loadBackground(windowTabs, { readingList: null });
+  browser.fire('runtime.onInstalled');
+  await browser.settle();
+  assert.deepEqual(await browser.ask(windowTabs[1]), { position: 2, mark: '\u2063②\u2063 ' });
 });

@@ -17,6 +17,9 @@ developer or to any server, and has no analytics, ads or accounts.
   and shortcut, and so its mark.
 - **Bookmarks**: when one is added or edited, its name is used to remove a mark
   from it, and its address only to tell bookmarks from folders.
+- **Reading list**: when an entry is added or changed, its title is used to remove
+  a mark from it, and its address only to say which entry to change. All entries
+  are checked this way when the extension is installed, updated or turned on.
 
 It needs access to all sites because a tab's title can only be changed from
 inside its page.
@@ -30,14 +33,16 @@ whether the last tab then keeps its Ctrl+9 mark.
 They are kept in your browser's extension storage on this device and not synced.
 It uses all other data in memory while it runs.
 
-Your browser saves history and bookmarks as usual, including titles and names
-the extension has changed, and may sync them if you use browser sync.
+Your browser saves history, bookmarks and the Reading list as usual, including
+titles and names the extension has changed, and may sync them if you use browser
+sync.
 
 ## Sharing
 
 The extension does not sell or transfer your data to anyone. Because the mark
 becomes part of the page's title, the website you are visiting, and any scripts
-it runs, can see it.
+it runs, can see it. They can also see the `application-name` tag the extension
+adds to a marked page that has no app name, which holds the page's own title.
 
 ## Limited Use
 

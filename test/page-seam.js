@@ -43,8 +43,12 @@ const readBack = (title) => title.replace(/[\u0000-\u000a\u000c-\u0020\u007f]+/g
 
 // The page the content script sees: a title that records the extension's
 // writes, document and window events, navigation entries, and title mutation
-// observation whose notices wait for the test to flush them.
-function createFakePage({ title = '', readyState = 'complete', url = 'https://example.com/' } = {}) {
+// observation whose notices wait for the test to flush them. Its head holds only
+// application-name tags: `appNames` are the page's own, and `hasHead` is false
+// for a document without a head, such as an SVG image.
+function createFakePage({
+  title = '', readyState = 'complete', url = 'https://example.com/', appNames = [], hasHead = true,
+} = {}) {
   const document = eventTarget();
   const window = eventTarget();
   const navigation = eventTarget();
@@ -63,6 +67,25 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
       if (observer.connected) observer.pending += 1;
     }
   }
+
+  let headTags = [];
+  const createTag = (fields = {}) => {
+    const tag = {
+      ...fields,
+      get isConnected() { return headTags.includes(tag); },
+      remove() { headTags = headTags.filter((other) => other !== tag); },
+    };
+    return tag;
+  };
+  document.createElement = () => createTag();
+  document.head = hasHead ? {
+    append: (tag) => { headTags.push(tag); },
+    // The one query made: the tags that give the page an app name. Like the
+    // browser, it passes over a blank one.
+    querySelectorAll: () => headTags.filter(({ name, content }) => name === 'application-name' && content),
+  } : null;
+  const addAppName = (content) => headTags.push(createTag({ name: 'application-name', content }));
+  appNames.forEach(addAppName);
 
   Object.defineProperties(document, {
     title: {
@@ -131,6 +154,15 @@ function createFakePage({ title = '', readyState = 'complete', url = 'https://ex
       let pending = 0;
       for (const observer of observers) if (observer.connected) pending += observer.pending;
       return pending;
+    },
+    // The application names in the page's head, in order, and the page adding
+    // one of its own or emptying its head.
+    get appNames() {
+      return headTags.map(({ content }) => content);
+    },
+    addAppName,
+    clearHead() {
+      headTags = [];
     },
     flushTitleChanges,
     settle,

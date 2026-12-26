@@ -533,7 +533,8 @@
 
   // Bookmark rename decision: the name to give a bookmark that was just renamed,
   // or null to leave it alone. Only a signed mark is stripped: a plain
-  // superscript digit and space may have been typed by hand.
+  // superscript digit and space may have been typed by hand. Reading list
+  // entries, new or changed, follow the same rule.
   function bookmarkRenameDecision(title) {
     return title.startsWith(SIGNATURE) ? newBookmarkDecision(title) : null;
   }

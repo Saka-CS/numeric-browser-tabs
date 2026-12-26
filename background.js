@@ -75,6 +75,28 @@ async function stripMarkFromRenamedBookmark(id, { title, url }) {
 chrome.bookmarks.onCreated.addListener(stripMarkFromNewBookmark);
 chrome.bookmarks.onChanged.addListener(stripMarkFromRenamedBookmark);
 
+// The Reading list saves a tab's title as a bookmark does. Its entries lose only
+// a signed mark, whenever they are added or changed, synced ones included. Not
+// every browser has the API. An entry may be gone before it is cleaned.
+async function stripMarkFromReadingListEntry({ url, title }) {
+  const newTitle = bookmarkRenameDecision(title);
+  if (newTitle !== null) {
+    await chrome.readingList.updateEntry({ url, title: newTitle }).catch(() => {});
+  }
+}
+
+// Entries saved while nothing was watching: before an update, or while the
+// extension was off.
+async function stripMarksFromReadingList() {
+  const entries = await chrome.readingList?.query({}) ?? [];
+  await Promise.all(entries.map(stripMarkFromReadingListEntry));
+}
+
+chrome.readingList?.onEntryAdded.addListener(stripMarkFromReadingListEntry);
+chrome.readingList?.onEntryUpdated.addListener(stripMarkFromReadingListEntry);
+chrome.runtime.onInstalled.addListener(() => stripMarksFromReadingList().catch(() => {}));
+chrome.runtime.onEnabled?.addListener(() => stripMarksFromReadingList().catch(() => {}));
+
 // Send every tab of the window its shortcut position and mark.
 async function refreshShortcutPositions(windowId) {
   let snapshot;

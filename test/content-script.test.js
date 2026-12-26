@@ -792,3 +792,97 @@ test('a custom text with control characters in it stays on the tab', () => {
     assert.deepEqual(page.writes, [...paddingFor('Feed'), `${mark}Feed`], 'written once, never fought over');
   }
 });
+
+// Installing a page as an app names the app after the page's application-name
+// tag, or else after its title, mark included.
+
+test('a marked page without an app name is given its own title as one', () => {
+  const { page } = loadedPage('Docs');
+  assert.equal(page.title, marked(1, 'Docs'));
+  assert.deepEqual(page.appNames, ['Docs']);
+});
+
+test('the app name follows the own title through rewrites and navigations', () => {
+  const { page, seam } = loadedPage('Docs');
+  seam.rewriteTitle('Guide');
+  assert.deepEqual(page.appNames, ['Guide']);
+  seam.navigate('push');
+  seam.rewriteTitle('Reference');
+  seam.advance(2000);
+  page.settle();
+  assert.equal(page.title, marked(1, 'Reference'));
+  assert.deepEqual(page.appNames, ['Reference']);
+});
+
+test('a page that names its own app keeps that name alone', () => {
+  const { page, browser } = loadPage({ title: 'Docs', appNames: ['Docs App'] });
+  markLoadedTab(page, browser);
+  assert.deepEqual(page.appNames, ['Docs App']);
+});
+
+test('a page that names its app later replaces the given name', () => {
+  const { page, seam } = loadedPage('Docs');
+  page.addAppName('Docs App');
+  seam.rewriteTitle('Guide');
+  assert.deepEqual(page.appNames, ['Docs App']);
+});
+
+test('a page whose own app name is blank is given one, as the browser ignores a blank name', () => {
+  const { page, browser } = loadPage({ title: 'Docs', appNames: [''] });
+  markLoadedTab(page, browser);
+  assert.deepEqual(page.appNames, ['', 'Docs']);
+});
+
+test('a tab without a mark has no app name added, and losing the mark takes it away', () => {
+  const { page, browser, seam } = loadedPage('Docs');
+  seam.setPosition(null, null);
+  assert.equal(page.title, 'Docs');
+  assert.deepEqual(page.appNames, []);
+  browser.pushPosition(2);
+  page.settle();
+  assert.deepEqual(page.appNames, ['Docs']);
+});
+
+test('a re-injected copy keeps the app name in step instead of taking it for the page\'s own', () => {
+  const { page, browser, seam, reinject } = loadedPage('Docs');
+  reinject();
+  browser.releaseNext(1);
+  page.settle();
+  seam.rewriteTitle('Guide');
+  assert.deepEqual(page.appNames, ['Guide']);
+});
+
+test('a page that removes the app name is not fought until its title changes', () => {
+  const { page, browser, seam } = loadedPage('Docs');
+  page.clearHead();
+  browser.pushPosition(2);
+  page.settle();
+  assert.deepEqual(page.appNames, []);
+  seam.rewriteTitle('Guide');
+  assert.deepEqual(page.appNames, ['Guide']);
+});
+
+test('a document without a head is still marked', () => {
+  const { page, browser } = loadPage({ title: 'Drawing', hasHead: false });
+  markLoadedTab(page, browser);
+  assert.equal(page.title, marked(1, 'Drawing'));
+});
+
+test('a copy taking over from an earlier version, which gave no app name, still works', () => {
+  const { page, context, reinject } = loadedPage('Docs');
+  page.clearHead();
+  context.__numericTabsContent = { stop: context.__numericTabsContent.stop };
+  reinject();
+  page.settle();
+  assert.equal(page.title, marked(1, 'Docs'));
+  assert.deepEqual(page.appNames, ['Docs']);
+});
+
+test('an orphaned copy takes the app name away when the page sets a new title', () => {
+  const { page, browser } = loadedPage('Docs');
+  browser.becomeOrphan();
+  page.setTitle('Guide');
+  page.settle();
+  assert.equal(page.title, 'Guide');
+  assert.deepEqual(page.appNames, []);
+});

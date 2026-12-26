@@ -59,6 +59,22 @@ remove it with its own **×** to give that tab its numbered text again.
 The list's texts follow the same rules as the nine, and the two are kept
 separately: turning the option off brings your nine texts back.
 
+## Where the mark still gets saved
+
+The mark is part of the page's title, so anything that saves the title can save
+the mark. The extension keeps it out of history, bookmarks, the Reading list and
+the names of installed apps. It cannot clean these, because no extension can
+change them once saved:
+
+- **Save and share → Create shortcut…** names the shortcut after the marked title.
+  Type the name over in the dialog.
+- **Brave's sidebar** saves the marked title of a site you add. Right-click the
+  item and choose **Edit…** to rename it.
+
+Replace the whole name rather than deleting the number: a mark also has invisible
+characters. An app installed under a marked name by an earlier version keeps it
+until you install it again.
+
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
@@ -115,7 +131,9 @@ displays, is checked by hand.
   from every new bookmark (synced and imported ones too), and strips a signed
   mark from a renamed one, keeping the rest of the name (the Ctrl+D bubble
   writes the marked name back when it closes, edited or not). Renames to
-  anything else, a hand-typed `¹ Notes` included, are left alone.
+  anything else, a hand-typed `¹ Notes` included, are left alone. Reading list
+  entries lose a signed mark too, when they are added or changed, and all at once
+  on install, update and being turned on.
 - `settings-editing.js`: what happens to the settings as the user changes them in
   the popup, without the DOM or browser APIs: what is saved and when, what a
   failed save undoes, what the custom texts and the custom list start as, and what
@@ -128,7 +146,9 @@ displays, is checked by hand.
   it if the popup closes first.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
-  decisions and performs no title writes.
+  decisions and performs no title writes. While a page shows a mark and has no app
+  name of its own, it also gives the page one, its own title, in an
+  `application-name` tag, so installing it as an app saves a clean name.
 - `test/`: `node --test` suite for `core.js`, for `settings-editing.js` against
   in-memory storage, for `background.js` bookmark handling,
   messages to tabs and injection into open tabs against a fake browser, and

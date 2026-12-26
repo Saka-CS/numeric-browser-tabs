@@ -20,10 +20,11 @@
     }
   }
 
-  globalThis.__numericTabsContent?.stop();
+  const previous = globalThis.__numericTabsContent;
+  previous?.stop();
   let stopped = false;
 
-  const { createTabTitle } = globalThis.NumericTabsCore;
+  const { createTabTitle, markOf, ownTitleOf } = globalThis.NumericTabsCore;
   const tabTitle = createTabTitle({
     readTitle: () => document.title,
     writeTitle: (title) => { document.title = title; },
@@ -55,18 +56,49 @@
     globalThis.navigation?.removeEventListener('currententrychange', currentEntryChanged);
     observer.disconnect();
   }
-  globalThis.__numericTabsContent = { stop };
+
+  // Installing a page as an app names the app after its application-name tag,
+  // or else after its title, mark included. So while a page shows a mark and
+  // gives no such name itself, it carries a tag with its own title. A copy that
+  // takes over takes the tag over too, or it would pass for the page's own.
+  const APP_NAMES = 'meta[name="application-name" i][content]:not([content=""])';
+  let appNameTag = previous?.appNameTag?.() ?? null;
+  globalThis.__numericTabsContent = { stop, appNameTag: () => appNameTag };
+
+  function updateAppName() {
+    const { head, title } = document;
+    if (!head) return;
+    const isNamedByPage = [...head.querySelectorAll(APP_NAMES)].some((tag) => tag !== appNameTag);
+    if (isNamedByPage || markOf(title) === null) {
+      appNameTag?.remove();
+      appNameTag = null;
+      return;
+    }
+    const name = ownTitleOf(title);
+    // Up to date, or removed by the page, which is not fought over it.
+    if (appNameTag?.content === name) return;
+    if (appNameTag === null) {
+      appNameTag = document.createElement('meta');
+      appNameTag.name = 'application-name';
+    }
+    appNameTag.content = name;
+    if (!appNameTag.isConnected) head.append(appNameTag);
+  }
 
   // Watches the whole document rather than just <title>, because a page may
   // have no <title> yet, add one later, or replace it outright.
   const observer = new MutationObserver(() => {
     if (orphaned()) {
       stop();
+      updateAppName(); // no copy will be watching for a later title
       return;
     }
     tabTitle.titleChanged();
+    updateAppName();
   });
   observer.observe(document, { subtree: true, childList: true, characterData: true });
+  // A mark kept from an earlier copy was there before the observer.
+  updateAppName();
 
   function askForPosition() {
     if (stopped || orphaned()) return;
