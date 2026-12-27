@@ -1,5 +1,5 @@
-// Toolbar popup (glue): shows the mark styles, the custom style's nine texts and
-// its custom list, the options for marking every tab and the active tab, and the
+// Toolbar popup (glue): shows the mark styles, an example title with its mark, the
+// custom style's nine texts and its custom list, which tabs get a mark, and the
 // pause switch with its key, and switches between the Marks and About tabs. Every
 // change goes to the settings editing module, which decides what to save, and the
 // popup shows the module's state. A pause made with the keyboard shortcut is passed
@@ -9,7 +9,7 @@
 
 const {
   LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
-  markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, cleanCustomText, isPaused,
+  markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, isPaused,
 } = globalThis.NumericTabsCore;
 
 const editing = globalThis.NumericTabsSettingsEditing.createSettingsEditing({
@@ -23,6 +23,8 @@ const editing = globalThis.NumericTabsSettingsEditing.createSettingsEditing({
   onChange: show,
 });
 
+const exampleMark = document.getElementById('example-mark');
+const exampleNote = document.getElementById('example-note');
 const styles = document.getElementById('styles');
 const custom = document.getElementById('custom');
 const fields = document.getElementById('fields');
@@ -31,7 +33,7 @@ const listFields = document.getElementById('list-fields');
 const addTab = document.getElementById('add-tab');
 const addLastTab = document.getElementById('add-last-tab');
 const everyTabHint = document.getElementById('every-tab-hint');
-const everyTabBox = document.getElementById('mark-every-tab');
+const scope = document.getElementById('scope');
 const keepLast = document.getElementById('keep-last');
 const keepLastBox = document.getElementById('keep-last-tab-mark');
 const activeTabBox = document.getElementById('mark-active-tab');
@@ -41,106 +43,87 @@ const problem = document.getElementById('problem');
 document.getElementById('limit').textContent =
   `Up to ${CUSTOM_TEXT_LIMIT} characters each. Leave one blank for no mark.`;
 
-const exampleTitle = (text) => (text ? `${text} GitHub` : 'GitHub');
-
-function exampleTab(text) {
-  const tab = document.createElement('span');
-  tab.className = 'tab';
-  tab.dir = 'auto'; // as the browser lays out a tab's title
-  tab.textContent = exampleTitle(text);
-  return tab;
-}
-
-// The tabs whose texts are each style's two examples: the first, and the last
-// tab while it shows the last-tab mark, or else one with a two-digit tab number.
-const FIRST_TAB = { number: 1, position: 1, isLast: false };
-const LAST_TAB = { number: LAST_TAB_POSITION, position: LAST_TAB_POSITION, isLast: true };
-const TWELFTH_TAB = { number: 12, position: null, isLast: false };
-const secondExample = (settings) => (showsLastTabMark(settings)
-  ? { tab: LAST_TAB, name: 'Last tab', heading: `Last tab (${LAST_TAB_POSITION})` }
-  : { tab: TWELFTH_TAB, name: '12th tab', heading: '12th tab' });
-
-// One row: a radio button named after the style and described by its examples.
-function styleRow({ id, name }) {
+// One choice: a radio button named after the style, with the style's mark for the
+// first tab.
+function styleBox({ id, name }) {
   const radio = document.createElement('input');
   radio.type = 'radio';
   radio.name = 'markStyle';
   radio.value = id;
   radio.setAttribute('aria-label', name);
 
-  const choice = document.createElement('span');
-  choice.className = 'choice';
-  choice.append(radio, name);
+  const mark = document.createElement('b');
+  mark.dir = 'auto'; // as the browser lays out a tab's title
 
-  const row = document.createElement('label');
-  row.className = 'style';
-  row.append(choice);
-  return row;
+  const label = document.createElement('span');
+  label.textContent = name;
+
+  const box = document.createElement('label');
+  box.className = `box ${id}`;
+  box.append(radio, mark, label);
+  return box;
 }
 
 const MARK_STYLES = [...PRESET_MARK_STYLES, CUSTOM_MARK_STYLE];
-styles.append(...MARK_STYLES.map(styleRow));
+styles.append(...MARK_STYLES.map(styleBox));
 
-// Shows a style's two examples, or a hint for a custom style without texts.
-// Unchanged ones are left alone, so a click on them is never interrupted.
-function showExamples(id, { settings, customHasTexts, customTexts, customList }) {
+// A mark style's text for a tab, with the custom style's texts as typed.
+const textForTab = (id, tab, { settings, customTexts, customList }) =>
+  markStyleById(id, { ...settings, customTexts, customList }).textForTab(tab) || '';
+
+// The tab with a given tab number, in a window with more tabs than that.
+const numberedTab = (number) => ({ number, position: number < LAST_TAB_POSITION ? number : null, isLast: false });
+const FIRST_TAB = numberedTab(1);
+const LAST_TAB = { number: LAST_TAB_POSITION, position: LAST_TAB_POSITION, isLast: true };
+
+// Shows a style's mark, or a hint for a custom style without texts.
+function showStyleMark(id, state) {
   const radio = styles.querySelector(`[value="${id}"]`);
-  let description = 'Your own text or emoji';
-  let examples;
-  if (id !== CUSTOM_MARK_STYLE.id || customHasTexts) {
-    // The custom style is shown with its texts as typed.
-    const { textForTab } = markStyleById(id, { ...settings, customTexts, customList });
-    const { tab, name } = secondExample(settings);
-    const [first, second] = [textForTab(FIRST_TAB), textForTab(tab)];
-    examples = [exampleTab(first), exampleTab(second)];
-    description = `First tab: ${exampleTitle(first)}. ${name}: ${exampleTitle(second)}.`;
-  } else {
-    const hint = document.createElement('span');
-    hint.className = 'hint';
-    hint.textContent = description;
-    examples = [hint];
-  }
-  if (radio.getAttribute('aria-description') === description) return;
-  radio.setAttribute('aria-description', description);
-  const row = radio.closest('.style');
-  const [, ...old] = row.children;
-  for (const example of old) example.remove();
-  row.append(...examples);
+  const mark = radio.nextElementSibling;
+  const isUnset = id === CUSTOM_MARK_STYLE.id && !state.customHasTexts;
+  const text = isUnset ? '' : textForTab(id, FIRST_TAB, state);
+  mark.textContent = isUnset ? 'Your text' : text;
+  mark.className = isUnset ? 'hint' : '';
+  radio.setAttribute('aria-description', isUnset ? 'Your own text or emoji' : `First tab: ${text || 'no mark'}`);
 }
 
-// A labelled text field, and what the preview calls it. `set` and `field` are
-// what the settings editing module knows it by.
-function textField(set, field, name, previewName) {
+// A text field with a short visible name and a full one. `set` and `field` are what
+// the settings editing module knows it by.
+function textField(set, field, shortName, name) {
   const input = document.createElement('input');
   input.type = 'text';
   input.dir = 'auto';
   input.autocomplete = 'off';
   input.spellcheck = false;
+  input.setAttribute('aria-label', name);
   input.setAttribute('aria-describedby', 'limit');
   input.dataset.set = set;
   input.dataset.field = field;
-  input.dataset.previewName = previewName;
+  const caption = document.createElement('span');
+  caption.className = 'cap';
+  caption.textContent = shortName;
   const label = document.createElement('label');
-  label.append(name, input);
+  label.append(caption, input);
   return { input, label };
 }
 
 // The fields of the custom style's two sets of texts, by setting, each with the
-// field to preview (the one last used).
+// field whose tab is the example (the one last used).
 const nineTexts = {
   inputs: Array.from({ length: LAST_TAB_POSITION }, (_, i) => {
     const position = i + 1;
+    const isLast = position === LAST_TAB_POSITION;
     const { input, label } = textField(
-      'customTexts', position, position === LAST_TAB_POSITION ? `${position} (last tab)` : String(position), String(position));
+      'customTexts', position, isLast ? `${position} last` : String(position), isLast ? `${position} (last tab)` : `Tab ${position}`);
     fields.append(label);
     return input;
   }),
-  previewed: null,
+  lastUsed: null,
 };
 const listTexts = {
   inputs: [],
   lastTabInput: null, // the last tab's field, while added
-  previewed: null,
+  lastUsed: null,
 };
 const textSets = { customTexts: nineTexts, customList: listTexts };
 
@@ -165,7 +148,7 @@ const itemOf = (input) => input.closest('#list-fields > *');
 // Adds the list's field for the next tab number, before the last tab's.
 function addNumberedField() {
   const number = listTexts.inputs.length + 1;
-  const { input, item } = listItem(textField('customList', number, `Tab ${number}`, `tab ${number}`));
+  const { input, item } = listItem(textField('customList', number, String(number), `Tab ${number}`));
   const { lastTabInput } = listTexts;
   listFields.insertBefore(item, lastTabInput && itemOf(lastTabInput));
   listTexts.inputs.push(input);
@@ -193,7 +176,7 @@ function placeRemoveTab() {
 }
 
 function addLastTabField() {
-  const { input, item } = listItem(textField('customList', 'last', 'Last tab', 'last tab'));
+  const { input, item } = listItem(textField('customList', 'last', 'Last', 'Last tab'));
   item.append(removeButton('Remove last tab text', () => {
     editing.removeLastTab();
     addLastTab.focus();
@@ -209,10 +192,10 @@ function removeLastTabField() {
   addLastTab.hidden = false;
 }
 
-// Takes a list field out of the popup, and out of the preview.
+// Takes a list field out of the popup, and out of the example.
 function forget(input) {
   itemOf(input).remove();
-  if (listTexts.previewed === input) listTexts.previewed = null;
+  if (listTexts.lastUsed === input) listTexts.lastUsed = null;
 }
 
 // Puts a text in its field. A field that already has it is left alone, so an
@@ -234,12 +217,23 @@ function showTexts({ customTexts, customList: { texts, lastTab } }) {
   }
 }
 
-// Shows how a tab will look with the text in the field last used.
-function showPreview(key) {
-  const { previewed, inputs } = textSets[key];
-  const input = previewed ?? inputs[0];
-  document.getElementById('preview-label').textContent = `Preview of ${input.dataset.previewName}`;
-  document.getElementById('preview').textContent = exampleTitle(cleanCustomText(input.value));
+// Shows a page title with the mark in use, and the key that opens its tab: the first
+// tab, or while custom texts are edited, the tab of the field last used.
+const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+function showExample(state) {
+  if (!state.style) return; // the settings are not read yet
+  const { lastUsed, inputs } = textSets[state.editing] ?? {};
+  const field = (lastUsed ?? inputs?.[0])?.dataset.field ?? '1';
+  const isLast = field === 'last' || (state.editing === 'customTexts' && Number(field) === LAST_TAB_POSITION);
+  const tab = isLast ? LAST_TAB : numberedTab(Number(field));
+  const text = textForTab(state.style, tab, state);
+  const length = [...characters.segment(text)].length;
+  exampleMark.textContent = text;
+  exampleMark.className = length > 6 ? 'long' : length > 3 ? 'medium' : '';
+  if (isPaused(state.settings)) exampleNote.textContent = 'Marks are paused';
+  else if (isLast) exampleNote.textContent = `Ctrl+${LAST_TAB_POSITION} opens the last tab`;
+  else if (tab.position) exampleNote.textContent = `Ctrl+${tab.position} opens this tab`;
+  else exampleNote.textContent = `Tab ${tab.number}: no key unless it is last`;
 }
 
 function show() {
@@ -251,25 +245,23 @@ function show() {
   custom.hidden = state.editing === null;
   fields.hidden = state.editing !== 'customTexts';
   listGroup.hidden = state.editing !== 'customList';
-  everyTabBox.checked = everyTab;
-  everyTabHint.textContent = isCustom
-    ? 'Uses a list of your own texts, one for each tab you add.'
-    : 'Marks tabs without a shortcut too, by their tab number.';
+  for (const radio of scope.querySelectorAll('input')) radio.checked = radio.value === String(everyTab);
+  everyTabHint.textContent = isCustom ? 'From your own list' : '1, 2, 3 and so on';
   keepLast.hidden = !everyTab || isCustom;
   keepLastBox.checked = showsLastTabMark(settings);
   activeTabBox.checked = marksActiveTab(settings);
-  document.getElementById('second-example').textContent = secondExample(settings).heading;
-  for (const { id } of MARK_STYLES) showExamples(id, state);
+  for (const { id } of MARK_STYLES) showStyleMark(id, state);
   pauseSwitch.checked = isPaused(settings);
+  document.body.classList.toggle('paused', isPaused(settings));
   problem.textContent = state.problem;
   showTexts(state);
-  if (state.editing) showPreview(state.editing);
+  showExample(state);
 }
 
 show();
 
 styles.addEventListener('change', ({ target }) => editing.choose({ markStyle: target.value }));
-everyTabBox.addEventListener('change', () => editing.choose({ markEveryTab: everyTabBox.checked }));
+scope.addEventListener('change', ({ target }) => editing.choose({ markEveryTab: target.value === 'true' }));
 keepLastBox.addEventListener('change', () => editing.choose({ keepLastTabMark: keepLastBox.checked }));
 activeTabBox.addEventListener('change', () => editing.choose({ markActiveTab: activeTabBox.checked }));
 
@@ -299,8 +291,8 @@ const isTextField = (target) => target.dataset.field !== undefined;
 custom.addEventListener('focusin', ({ target }) => {
   if (!isTextField(target)) return;
   const { set } = target.dataset;
-  textSets[set].previewed = target;
-  showPreview(set);
+  textSets[set].lastUsed = target;
+  showExample(editing.state());
 });
 
 function typed({ target }, composing) {
@@ -337,6 +329,7 @@ const tabList = document.getElementById('tabs');
 const tabButtons = [...tabList.children];
 
 function showSection(chosen) {
+  showDetails(false);
   for (const button of tabButtons) {
     const isChosen = button === chosen;
     button.setAttribute('aria-selected', String(isChosen));
@@ -344,6 +337,26 @@ function showSection(chosen) {
     document.getElementById(button.getAttribute('aria-controls')).hidden = !isChosen;
   }
 }
+
+// About's own page of details, which About always opens without.
+const aboutMain = document.getElementById('about-main');
+const details = document.getElementById('details');
+const openDetails = document.getElementById('open-details');
+const closeDetails = document.getElementById('close-details');
+
+function showDetails(isShown) {
+  details.hidden = !isShown;
+  aboutMain.hidden = isShown;
+}
+
+openDetails.addEventListener('click', () => {
+  showDetails(true);
+  closeDetails.focus();
+});
+closeDetails.addEventListener('click', () => {
+  showDetails(false);
+  openDetails.focus();
+});
 
 tabList.addEventListener('click', (event) => {
   if (tabButtons.includes(event.target)) showSection(event.target);

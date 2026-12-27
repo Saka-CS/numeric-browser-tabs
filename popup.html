@@ -6,26 +6,30 @@
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
+    <!-- Makes the edges it is applied to look drawn by hand. -->
+    <svg class="defs" width="0" height="0" aria-hidden="true">
+      <filter id="hand-drawn" x="-10%" y="-20%" width="120%" height="140%">
+        <feTurbulence baseFrequency=".02" numOctaves="1" seed="4"/>
+        <feDisplacementMap in="SourceGraphic" scale="4"/>
+      </filter>
+    </svg>
     <header>
-      <img src="icons/icon-48.png" alt="" width="24" height="24">
       <h1>Numeric Browser Tabs</h1>
-      <p id="problem" role="status"></p>
-    </header>
-    <div id="tabs" role="tablist" aria-label="Sections">
-      <button type="button" role="tab" id="marks-tab" aria-controls="marks" aria-selected="true">Marks</button>
-      <button type="button" role="tab" id="about-tab" aria-controls="about" aria-selected="false" tabindex="-1">About</button>
-    </div>
-    <section id="marks" role="tabpanel" aria-labelledby="marks-tab" tabindex="0">
-      <div class="pause">
-        <label><input type="checkbox" role="switch" id="pause" aria-describedby="pause-key">Pause</label>
-        <kbd id="pause-key" hidden></kbd>
-        <button type="button" id="set-pause-key" hidden>Set a key</button>
+      <div id="tabs" role="tablist" aria-label="Sections">
+        <button type="button" role="tab" id="marks-tab" aria-controls="marks" aria-selected="true">Marks</button>
+        <button type="button" role="tab" id="about-tab" aria-controls="about" aria-selected="false" tabindex="-1">About</button>
       </div>
-      <fieldset>
-        <legend>Mark style</legend>
-        <div class="columns" aria-hidden="true"><span>First tab</span><span id="second-example"></span></div>
-        <div id="styles"></div>
-      </fieldset>
+    </header>
+    <p id="problem" role="status"></p>
+    <section id="marks" role="tabpanel" aria-labelledby="marks-tab">
+      <div id="example">
+        <div class="title"><span class="ring"><b id="example-mark" dir="auto"></b></span><span>Page title</span></div>
+        <p>
+          <svg class="arrow" width="40" height="30" aria-hidden="true"><path d="M36 25C18 28 8 20 6 5M1 11 6 4l7 5"/></svg>
+          <span id="example-note"></span>
+        </p>
+      </div>
+      <div id="styles" role="radiogroup" aria-label="Mark style"></div>
       <div id="custom" hidden>
         <div id="fields" role="group" aria-label="Custom text for each position"></div>
         <div id="list" role="group" aria-label="Custom text for each tab" aria-describedby="list-note" hidden>
@@ -33,30 +37,46 @@
           <div class="add"><button type="button" id="add-tab">Add tab</button><button type="button" id="add-last-tab">Add last tab</button><span id="list-note">Tabs you don't add get no mark.</span></div>
         </div>
         <p id="limit"></p>
-        <p class="preview"><span id="preview-label"></span><span id="preview" class="tab" dir="auto"></span></p>
       </div>
+      <h2 id="scope-name">Which tabs get a mark</h2>
+      <div id="scope" role="radiogroup" aria-labelledby="scope-name">
+        <label class="box"><input type="radio" name="markEveryTab" value="false" aria-describedby="shortcut-tabs-hint"><span>Tabs with a shortcut</span><small id="shortcut-tabs-hint">Ctrl+1 to Ctrl+9</small></label>
+        <label class="box"><input type="radio" name="markEveryTab" value="true" aria-describedby="every-tab-hint"><span>Every tab</span><small id="every-tab-hint"></small></label>
+      </div>
+      <label class="option" id="keep-last" hidden><span>Keep the Ctrl+9 mark on the last tab</span><input type="checkbox" role="switch" id="keep-last-tab-mark"></label>
+      <label class="option"><span>Mark the active tab</span><input type="checkbox" role="switch" id="mark-active-tab"></label>
       <div class="option">
-        <label><input type="checkbox" id="mark-every-tab" aria-describedby="every-tab-hint">Mark every tab</label>
-        <p id="every-tab-hint"></p>
-        <label id="keep-last" hidden><input type="checkbox" id="keep-last-tab-mark">Keep the Ctrl+9 mark on the last tab</label>
-        <label><input type="checkbox" id="mark-active-tab">Mark the active tab</label>
+        <label for="pause">Pause</label>
+        <kbd id="pause-key" hidden></kbd>
+        <button type="button" id="set-pause-key" hidden>Set a key</button>
+        <input type="checkbox" role="switch" id="pause" aria-describedby="pause-key">
       </div>
     </section>
-    <section id="about" role="tabpanel" aria-labelledby="about-tab" tabindex="0" hidden>
-      <p>Marks tabs with their Ctrl+digit shortcut or tab number.</p>
-      <p>To number your tabs, this extension reads page titles, page addresses and activity, your tabs and groups, bookmarks you add or edit, and your Reading list. This all happens in your browser. Nothing is sent to the developer or any server.</p>
-      <p>Free software under the GNU General Public License, version 3 or later, with no warranty. Copyright © 2026 Saka404.</p>
-      <ul>
-        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy policy</a></li>
-        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/issues" target="_blank" rel="noreferrer">Report a problem or ask a question</a></li>
-        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a></li>
-        <li><a href="https://github.com/Saka-CS/numeric-browser-tabs" target="_blank" rel="noreferrer">Source code</a></li>
-      </ul>
-      <p class="sponsor">
-        <a href="https://github.com/sponsors/Saka-CS" target="_blank" rel="noreferrer"><img src="icons/github-sponsors.png" alt="Sponsor on GitHub"></a>
-        <a href="https://ko-fi.com/saka404" target="_blank" rel="noreferrer"><img src="icons/ko-fi.png" alt="Support me on Ko-fi"></a>
-      </p>
-      <p id="version"></p>
+    <section id="about" role="tabpanel" aria-labelledby="about-tab" hidden>
+      <div id="about-main">
+        <div class="product">
+          <img src="icons/icon-128.png" alt="" width="56" height="56">
+          <div><strong>Numeric Browser Tabs</strong><p id="version"></p></div>
+        </div>
+        <p class="sponsor">
+          <a href="https://github.com/sponsors/Saka-CS" target="_blank" rel="noreferrer"><img src="icons/github-sponsors.png" alt="Sponsor on GitHub"></a>
+          <a href="https://ko-fi.com/saka404" target="_blank" rel="noreferrer"><img src="icons/ko-fi.png" alt="Support me on Ko-fi"></a>
+        </p>
+        <button type="button" id="open-details">Privacy, license and help</button>
+      </div>
+      <div id="details" hidden>
+        <button type="button" id="close-details">Back to About</button>
+        <h2>Privacy, license and help</h2>
+        <p>Marks tabs with their Ctrl+digit shortcut or tab number.</p>
+        <p>To number your tabs, this extension reads page titles, page addresses and activity, your tabs and groups, bookmarks you add or edit, and your Reading list. This all happens in your browser. Nothing is sent to the developer or any server.</p>
+        <p>Free software under the GNU General Public License, version 3 or later, with no warranty. Copyright © 2026 Saka404.</p>
+        <ul>
+          <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy policy</a></li>
+          <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/issues" target="_blank" rel="noreferrer">Report a problem or ask a question</a></li>
+          <li><a href="https://github.com/Saka-CS/numeric-browser-tabs/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a></li>
+          <li><a href="https://github.com/Saka-CS/numeric-browser-tabs" target="_blank" rel="noreferrer">Source code</a></li>
+        </ul>
+      </div>
     </section>
     <script src="core.js"></script>
     <script src="settings-editing.js"></script>

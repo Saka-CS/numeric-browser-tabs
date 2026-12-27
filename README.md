@@ -32,15 +32,15 @@ sleeping tab changes when it wakes.
 **Custom** lets you write the text for each of the nine shortcut positions:
 letters, words, symbols or emoji, with or without the digit, and the same text
 more than once if you like. The first time, the fields hold the texts of the
-style you were using. A preview follows your typing, and your tabs change when
-you press Enter, leave the field or close the popup. Each text can have up to 10
+style you were using. The example title at the top follows your typing, and your tabs
+change when you press Enter, leave the field or close the popup. Each text can have up to 10
 visible characters (an emoji counts as one); spaces at the ends and line breaks
 are removed. A blank field leaves that position's tab without a mark. Your
 custom style is kept while you use another one.
 
-**Mark every tab**, below the styles and off by default, marks tabs past the 8th
-too. A mark then shows the tab number, counted from 1 in each window, so a window
-with 12 tabs shows `① … ⑧ ⑨ ⑩ ⑪ ⑫`, with `⑫` on the last tab instead of `⑨`.
+**Which tabs get a mark**, below the styles, starts as **Tabs with a shortcut**.
+Choose **Every tab** to mark tabs past the 8th too. A mark then shows the tab number,
+counted from 1 in each window, so a window with 12 tabs shows `① … ⑧ ⑨ ⑩ ⑪ ⑫`, with `⑫` on the last tab instead of `⑨`.
 
 **Keep the Ctrl+9 mark on the last tab**, shown below it while every tab is
 marked in any style but Custom and also off by default, puts `⑨` back on the last
@@ -72,11 +72,11 @@ with 3 tabs open, tab 3 shows it. Leave it blank for no mark on the last tab, or
 remove it with its own **×** to give that tab its numbered text again.
 
 The list's texts follow the same rules as the nine, and the two are kept
-separately: turning the option off brings your nine texts back.
+separately: choosing **Tabs with a shortcut** again brings your nine texts back.
 
 ## Pause the marks
 
-**Pause**, at the top of the popup, removes the marks from every tab in every
+**Pause**, at the bottom of the popup, removes the marks from every tab in every
 window. Turn it off to put them back. **Alt+Shift+M** does the same while the
 browser has the focus. While paused, the toolbar icon is grey and its tooltip says
 "(paused)". The pause lasts until you end it, even if you restart the browser.
@@ -113,9 +113,10 @@ until you install it again.
 ## Privacy
 
 Everything happens inside your browser; the extension sends no data anywhere.
-The popup's **About** tab says what the extension does and what data it uses, and shows the license and
-version, with links to the [privacy policy](PRIVACY.md), the issue tracker, the
-license and the source code, and to the GitHub Sponsors and Ko-fi pages.
+The popup's **About** tab shows the version and links to the GitHub Sponsors and
+Ko-fi pages. Its **Privacy, license and help** page says what the extension does and
+what data it uses, and shows the license, with links to the
+[privacy policy](PRIVACY.md), the issue tracker, the license and the source code.
 
 ## Load it unpacked
 
@@ -181,6 +182,8 @@ displays, is checked by hand.
   re-marks every tab. It passes on a pause made with the keyboard shortcut, and
   shows the key the browser has for it. Unapplied text is reported to `background.js`, which saves
   it if the popup closes first.
+- `fonts/`: the popup's two typefaces, stored here so that opening it contacts no
+  server, each with its license.
 - `content.js`: runs in each page's top frame; thin event and timer wiring
   that reports page and browser events to `createTabTitle`. It makes no title
   decisions and performs no title writes. While a page shows a mark and has no app
@@ -200,8 +203,9 @@ under the terms of the [GNU General Public License](LICENSE), version 3 or (at
 your option) any later version. It comes with no warranty.
 
 The license covers everything in this repository, icons and docs included, except
-the two sponsor buttons, `icons/github-sponsors.png` and `icons/ko-fi.png`. They
-show the logos of GitHub and Ko-fi, which belong to their owners. The license also
+`icons/github-sponsors.png` and `icons/ko-fi.png`, which
+show the logos of GitHub and Ko-fi and belong to their owners, and the typefaces in
+`fonts/`, which are under the SIL Open Font License. The license also
 covers every commit in the repository's history, with the same exception. Copies
 made before the license was added carry no license file; Saka404 grants the same
 license for their own work in those too.

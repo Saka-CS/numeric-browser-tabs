@@ -1,475 +1,650 @@
+/* The popup is a page of a ruled notebook. Choices are drawn in pencil, and the
+   chosen one is coloured in. */
+
+/* The handwriting, without its digits: its 1 looks like an l, so digits come from
+   the next font. */
+@font-face {
+  font-family: "Architects Daughter";
+  src: url(fonts/architects-daughter.woff2);
+  unicode-range: U+0-2F, U+3A-FFFF;
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 500;
+  src: url(fonts/chakra-petch-500.woff2);
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  src: url(fonts/chakra-petch-700.woff2);
+}
+
 :root {
   color-scheme: light dark;
-  --surface: #ffffff;
-  --text: #1d1a33;
-  --muted: #615d78;
-  --tab: #efedf5;
-  --chosen: #fff0df;
-  --chosen-tab: #ffffff;
-  --accent: #b85000;
+  --handwriting: "Architects Daughter", "Chakra Petch", sans-serif;
+  --print: "Chakra Petch", system-ui, sans-serif;
+  --tab-title: system-ui, sans-serif; /* as the browser draws a tab's title */
+  --paper: #fcfdff;
+  --rule: #cfe0f3;
+  --margin: #ef9a9a;
+  --text: #2b3140;
+  --muted: #566076;
+  --pencil: #8690a5;
+  --accent: #c2255c;
   --field: #ffffff;
-  --field-border: #8a8499;
-  --problem: #b3261e;
+  --problem: #a01a10;
+  --red: #e8505b;
+  --blue: #3f86d8;
+  --yellow: #e6a019;
+  --green: #3fa364;
+  --purple: #8a63cf;
+  --pink: #d9679f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: #1e1b2e;
-    --text: #f1eff8;
-    --muted: #aca7c4;
-    --tab: #2d2942;
-    --chosen: #45301f;
-    --chosen-tab: #5b4029;
-    --accent: #ffa14a;
-    --field: #1e1b2e;
-    --field-border: #958eab;
+    --paper: #20242b;
+    --rule: #2f3b4d;
+    --margin: #7d4449;
+    --text: #eef1f7;
+    --muted: #b3bccd;
+    --pencil: #6c778c;
+    --accent: #ff93b8;
+    --field: #181b21;
     --problem: #ffb4ab;
+    --red: #ff8088;
+    --blue: #7db4f5;
+    --yellow: #ffc95c;
+    --green: #79d69a;
+    --purple: #b99af2;
+    --pink: #ff9fcb;
   }
 }
 
-* {
+*,
+::before,
+::after {
   box-sizing: border-box;
-}
-
-body {
-  width: 400px;
-  margin: 0;
-  padding: 8px 16px; /* the tallest Custom layout just fits a popup's 600px */
-  background: var(--surface);
-  color: var(--text);
-  font: 14px/20px system-ui, sans-serif;
-}
-
-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-h1 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-/* Covers the header rather than adding a line, which would make the tallest
-   layouts scroll. */
-#problem {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  color: var(--problem);
-  line-height: 24px;
-}
-
-#problem:not(:empty) {
-  background: var(--surface);
-}
-
-/* The popup's own sections, underlined so they do not look like the example
-   browser tabs (.tab). */
-#tabs {
-  display: flex;
-  gap: 4px;
-  margin: 4px 0 8px;
-  border-bottom: 1px solid var(--tab);
-}
-
-#tabs button {
-  margin-bottom: -1px;
-  padding: 6px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-#tabs button:hover {
-  color: var(--text);
-}
-
-#tabs [aria-selected="true"] {
-  border-color: var(--accent);
-  color: var(--text);
-  font-weight: 650;
-}
-
-#tabs button:focus-visible,
-[role="tabpanel"]:focus-visible,
-a:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--accent);
-}
-
-#tabs button:focus-visible {
-  outline-offset: -2px;
-}
-
-[role="tabpanel"]:focus-visible {
-  outline-offset: 4px;
-}
-
-#about p,
-#about ul {
-  margin: 0 0 12px;
-}
-
-#about ul {
-  padding: 0;
-  list-style: none;
-}
-
-#about li + li {
-  margin-top: 4px;
-}
-
-#about a {
-  color: var(--accent);
-}
-
-.sponsor {
-  display: flex;
-  gap: 8px;
-}
-
-.sponsor a {
-  border-radius: 11px;
-}
-
-/* The border keeps the dark buttons visible on the dark popup. */
-.sponsor img {
-  display: block;
-  height: 36px;
-  border: 1px solid var(--field-border);
-  border-radius: 11px;
-}
-
-#about #version {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* The switch, with the key that does the same at the other end of the line. */
-.pause {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-  margin-bottom: 4px;
-  padding: 0 8px;
-}
-
-.pause label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 4px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.pause input {
-  position: relative;
-  width: 32px;
-  height: 18px;
-  margin: 0;
-  border: 1px solid var(--field-border);
-  border-radius: 9px;
-  background: var(--field);
-  appearance: none;
-  cursor: pointer;
-}
-
-.pause input::before {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--field-border);
-  content: "";
-}
-
-.pause input:checked {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.pause input:checked::before {
-  left: 16px;
-  background: var(--field);
-}
-
-.pause input:focus-visible,
-.pause button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.pause kbd {
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-}
-
-.pause button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-/* The legend and the column headings share one line, over the same grid as the
-   rows below. */
-legend {
-  float: left;
-  padding: 0 0 4px 8px;
-  font-weight: 650;
-}
-
-.columns,
-.style {
-  display: grid;
-  grid-template-columns: 1fr 108px 108px;
-  align-items: center;
-  column-gap: 6px;
-  padding-inline: 8px;
-}
-
-.columns {
-  padding-bottom: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.columns span:first-child {
-  grid-column: 2;
-}
-
-.columns span {
-  padding-left: 10px;
-}
-
-#styles {
-  clear: both;
-}
-
-.style {
-  min-height: 30px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.style:has(:checked) {
-  background: var(--chosen);
-}
-
-.style:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.choice,
-.option label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.choice input,
-.option input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-  outline: none;
-}
-
-/* An example title, shaped like a browser tab. */
-.tab {
-  overflow: hidden;
-  padding: 4px 10px;
-  border-radius: 8px 8px 2px 2px;
-  background: var(--tab);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.style:hover .tab,
-.style:has(:checked) .tab {
-  background: var(--chosen-tab);
-}
-
-/* Stands in for the examples until the custom style has texts. */
-.hint {
-  grid-column: 2 / -1;
-  padding-left: 10px;
-  color: var(--muted);
 }
 
 [hidden] {
   display: none !important;
 }
 
-/* The custom style's nine texts or its list, continuing the chosen row above. A
-   popup is at most 600px high, so the fields sit three to a row. */
-#custom {
-  padding: 4px 8px 10px;
-  border-radius: 0 0 8px 8px;
-  background: var(--chosen);
+body {
+  width: 410px;
+  margin: 0;
+  padding: 10px 16px 14px 42px;
+  background:
+    linear-gradient(90deg, transparent 31px, var(--margin) 31px 32.5px, transparent 32.5px),
+    linear-gradient(var(--rule) 1px, transparent 1px) 0 13px / 24px 24px,
+    var(--paper);
+  color: var(--text);
+  font: 15px/20px var(--handwriting);
 }
 
-.style:has([value="custom"]:checked) {
-  border-radius: 8px 8px 0 0;
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+h1,
+h2 {
+  font-size: 17px;
+  line-height: 23px;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+input {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+label {
+  cursor: pointer;
+}
+
+small,
+kbd,
+#limit,
+.add,
+.cap,
+#version,
+#details p,
+#details li {
+  font: 500 12.5px/16px var(--print);
+}
+
+small,
+kbd,
+#limit,
+#list-note,
+.cap,
+#version {
+  color: var(--muted);
+}
+
+:focus-visible,
+.box:has(:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.defs {
+  position: absolute;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The popup's own sections, underlined in pencil. */
+#tabs {
+  display: flex;
+  gap: 4px;
+}
+
+#tabs button {
+  position: relative;
+  padding: 7px 10px 6px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+#tabs button:hover {
+  color: var(--text);
+}
+
+#tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+#tabs [aria-selected="true"] {
+  color: var(--text);
+  font-weight: 700;
+}
+
+#tabs [aria-selected="true"]::after {
+  position: absolute;
+  inset: auto 6px 2px;
+  border-top: 3px solid var(--accent);
+  border-radius: 50%;
+  filter: url(#hand-drawn);
+  content: "";
+}
+
+#problem:not(:empty) {
+  margin-top: 8px;
+  color: var(--problem);
+  font-weight: 700;
+}
+
+/* A page title with its mark circled, and an arrow from the note to the circle. */
+#example {
+  height: 118px;
+  padding-top: 18px;
+}
+
+.title {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  font: 34px/58px var(--tab-title);
+  white-space: nowrap;
+}
+
+.ring {
+  position: relative;
+  min-width: 64px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.ring::before {
+  position: absolute;
+  inset: -3px -6px;
+  border: 2.5px solid;
+  border-radius: 48% 52% 55% 45%;
+  transform: rotate(-4deg);
+  filter: url(#hand-drawn);
+  content: "";
+}
+
+.ring b {
+  display: block;
+  font-weight: 400;
+}
+
+.ring .medium {
+  font-size: 23px;
+}
+
+.ring .long {
+  font-size: 15px;
+}
+
+.paused .ring {
+  opacity: .4;
+}
+
+/* The title's width changes with its mark, but the arrow stays under the circle. */
+#example p {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  width: fit-content;
+  margin: 3px 0 0 78px;
+  font-size: 16px;
+}
+
+.arrow {
+  flex: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: url(#hand-drawn);
+}
+
+/* A choice: a box drawn in pencil, coloured in once chosen. Its radio button is
+   there for the keyboard and screen readers. */
+.box {
+  position: relative;
+  z-index: 0;
+}
+
+.box input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.box::before,
+.box::after {
+  position: absolute;
+  border-radius: 9px 5px 10px 4px;
+  filter: url(#hand-drawn);
+  pointer-events: none;
+  content: "";
+}
+
+.box::before {
+  z-index: -1;
+  inset: 3px;
+  background: repeating-linear-gradient(128deg, var(--colour) 0 2.5px, transparent 2.5px 5px);
+  opacity: 0;
+}
+
+.box::after {
+  inset: 0;
+  border: 2px solid var(--pencil);
+}
+
+.box:hover::before {
+  opacity: .2;
+}
+
+.box:has(:checked)::before {
+  opacity: .45;
+}
+
+.box:has(:checked)::after {
+  border: 3px solid var(--colour);
+}
+
+.box:has(:checked) > span {
+  font-weight: 700;
+}
+
+#styles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+#styles .box {
+  padding: 7px 4px 8px;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: center;
+}
+
+#styles b {
+  display: block;
+  height: 28px;
+  overflow: hidden;
+  font: 20px/28px var(--tab-title);
+  white-space: nowrap;
+}
+
+/* Stands in for the mark until the custom style has texts. */
+#styles .hint {
+  font: inherit;
+  line-height: 28px;
+}
+
+.circled { --colour: var(--red); }
+.superscript { --colour: var(--blue); }
+.plain { --colour: var(--yellow); }
+.dotted { --colour: var(--green); }
+.bracketed { --colour: var(--purple); }
+.custom { --colour: var(--pink); }
+
+/* The custom style's nine texts or its list. */
+#custom {
+  margin-top: 9px;
 }
 
 #fields,
 #list-fields {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px 10px;
 }
 
-/* A long list scrolls after two rows, so the popup itself never has to. */
+/* A long list scrolls after two rows, so the popup itself never has to. The
+   padding leaves room for a field's outline. */
 #list-fields {
-  max-height: 110px;
-  padding-bottom: 1px;
+  max-height: 76px;
+  margin: -3px;
+  padding: 3px;
   overflow-y: auto;
 }
 
 #list-fields > div {
   display: flex;
-  align-items: end;
-  gap: 4px;
+  align-items: center;
 }
 
-#list-fields label {
+#custom label {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
 }
 
-#list button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--field-border);
-  border-radius: 6px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
+.cap {
+  flex: none;
+  width: 25px;
 }
 
-#list button:hover {
-  background: var(--chosen-tab);
+.cap,
+#list-note {
+  line-height: 13px;
+}
+
+#custom input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--pencil);
+  border-radius: 9px 5px 10px 4px;
+  background: var(--field);
+  font-family: var(--tab-title);
+}
+
+#custom input:focus-visible {
+  outline-offset: -1px;
 }
 
 #list-fields button {
-  width: 28px;
-  padding: 0;
+  flex: none;
+  width: 20px;
+  height: 24px;
 }
 
 .add {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 14px;
+  margin-top: 9px;
 }
 
 .add button {
   flex: none;
+  padding: 4px 11px;
+  border: 1px solid var(--pencil);
+  border-radius: 9px 5px 10px 4px;
+  background: var(--paper);
+  font: 15px/20px var(--handwriting);
 }
 
-#custom label {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-#custom input {
-  display: block;
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--field-border);
-  border-radius: 6px;
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-}
-
-#custom input:focus-visible,
-#list button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+.add button:hover {
+  border-color: var(--accent);
 }
 
 #limit {
-  margin: 4px 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
+  margin-top: 6px;
 }
 
-.preview {
+#scope-name {
+  margin: 14px 0 7px;
+}
+
+#scope {
+  --colour: var(--green);
   display: grid;
-  grid-template-columns: 1fr 222px;
-  align-items: center;
-  column-gap: 6px;
-  margin: 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 5px;
 }
 
-.preview .tab {
-  background: var(--chosen-tab);
+#scope .box {
+  padding: 8px 11px;
+  line-height: 18px;
+}
+
+#scope small {
+  display: block;
+}
+
+#scope .box:has(:checked) small {
+  color: var(--text);
 }
 
 .option {
-  margin-top: 4px;
-  padding: 4px 8px 0;
-  border-top: 1px solid var(--tab);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
 }
 
-.option label {
-  width: fit-content;
-  padding-right: 4px;
-  min-height: 24px;
+/* Pushes the switch to the end of the line. */
+.option [role="switch"] {
+  margin-left: auto;
+}
+
+[role="switch"] {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border: 2px solid var(--pencil);
+  border-radius: 10px;
+  background: var(--paper);
+  filter: url(#hand-drawn);
+  appearance: none;
   cursor: pointer;
 }
 
-.option label:has(:focus-visible) {
-  border-radius: 4px;
-  outline: 2px solid var(--accent);
+[role="switch"]::before {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 10px;
+  border-radius: 50%;
+  background: var(--pencil);
+  transition: transform .15s;
+  content: "";
 }
 
-/* Lines up with the label's text, past the checkbox. */
-.option p {
-  margin: 0 0 0 24px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
+[role="switch"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
-/* Belongs to the option above it, so it starts where that option's text does. */
-#keep-last {
-  margin: 4px 0 0 24px;
+[role="switch"]:checked::before {
+  background: var(--paper);
+  transform: translateX(14px);
+}
+
+[role="switch"]:focus-visible {
+  border-radius: 10px;
+}
+
+#set-pause-key {
+  color: var(--accent);
+  font: 500 12.5px/16px var(--print);
+  text-decoration: underline;
+}
+
+/* The custom style's fields need room: a popup is at most 600px high. */
+body:has(#custom:not([hidden])) {
+  #example {
+    height: 105px;
+    padding-top: 7px;
+  }
+
+  #styles {
+    gap: 6px 8px;
+  }
+
+  #styles .box {
+    padding: 1px 4px 3px;
+  }
+
+  #scope-name {
+    margin: 8px 0 4px;
+  }
+
+  #scope .box {
+    padding-block: 5px;
+  }
+
+  .option {
+    min-height: 32px;
+  }
+}
+
+#about {
+  padding-top: 14px;
+}
+
+.product {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.product strong {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.sponsor {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.sponsor a {
+  min-width: 0;
+  border-radius: 11px;
+}
+
+/* The border keeps the dark buttons visible on the dark popup. */
+.sponsor img {
+  display: block;
+  max-width: 100%;
+  height: 36px;
+  border: 1px solid var(--pencil);
+  border-radius: 11px;
+}
+
+#open-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 2px solid var(--pencil);
+  border-radius: 9px 5px 10px 4px;
+  background: var(--paper);
+}
+
+#open-details:hover {
+  border-color: var(--accent);
+}
+
+#open-details::after,
+#close-details::before {
+  width: 8px;
+  height: 8px;
+  border: solid;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+#close-details {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding-right: 6px;
+  color: var(--accent);
+}
+
+#close-details::before {
+  margin-left: 4px;
+  transform: rotate(-135deg);
+}
+
+#details h2 {
+  margin: 4px 0 8px;
+}
+
+#details p,
+#details li {
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+#details p {
+  margin-bottom: 10px;
+}
+
+#details a {
+  display: inline-block;
+  padding: 4px 0;
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [role="switch"]::before {
+    transition: none;
+  }
 }
