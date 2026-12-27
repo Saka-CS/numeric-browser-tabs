@@ -32,15 +32,16 @@ sleeping tab changes when it wakes.
 **Custom** lets you write the text for each of the nine shortcut positions:
 letters, words, symbols or emoji, with or without the digit, and the same text
 more than once if you like. The first time, the fields hold the texts of the
-style you were using. The example title at the top follows your typing, and your tabs
-change when you press Enter, leave the field or close the popup. Each text can have up to 10
-visible characters (an emoji counts as one); spaces at the ends and line breaks
-are removed. A blank field leaves that position's tab without a mark. Your
+style you were using. The example title at the top follows your typing, and your
+tabs change when you press Enter, leave the field or close the popup. Each text can
+have up to 10 visible characters (an emoji counts as one); spaces at the ends and
+line breaks are removed. A blank field leaves that position's tab without a mark. Your
 custom style is kept while you use another one.
 
 **Which tabs get a mark**, below the styles, starts as **Tabs with a shortcut**.
 Choose **Every tab** to mark tabs past the 8th too. A mark then shows the tab number,
-counted from 1 in each window, so a window with 12 tabs shows `① … ⑧ ⑨ ⑩ ⑪ ⑫`, with `⑫` on the last tab instead of `⑨`.
+counted from 1 in each window, so a window with 12 tabs shows `① … ⑧ ⑨ ⑩ ⑪ ⑫`,
+with `⑫` on the last tab instead of `⑨`.
 
 **Keep the Ctrl+9 mark on the last tab**, shown below it while every tab is
 marked in any style but Custom and also off by default, puts `⑨` back on the last
@@ -203,9 +204,9 @@ under the terms of the [GNU General Public License](LICENSE), version 3 or (at
 your option) any later version. It comes with no warranty.
 
 The license covers everything in this repository, icons and docs included, except
-`icons/github-sponsors.png` and `icons/ko-fi.png`, which
-show the logos of GitHub and Ko-fi and belong to their owners, and the typefaces in
-`fonts/`, which are under the SIL Open Font License. The license also
-covers every commit in the repository's history, with the same exception. Copies
+`icons/github-sponsors.png` and `icons/ko-fi.png`, which show the logos of GitHub and
+Ko-fi and belong to their owners, and the typefaces in `fonts/`, which are under the
+SIL Open Font License. The license also covers every commit in the repository's
+history, with the same exceptions. Copies
 made before the license was added carry no license file; Saka404 grants the same
 license for their own work in those too.

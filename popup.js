@@ -8,7 +8,7 @@
 'use strict';
 
 const {
-  LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
+  LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, shortcutPosition, PRESET_MARK_STYLES, CUSTOM_MARK_STYLE,
   markStyleById, marksEveryTab, marksActiveTab, showsLastTabMark, isPaused,
 } = globalThis.NumericTabsCore;
 
@@ -72,19 +72,23 @@ const textForTab = (id, tab, { settings, customTexts, customList }) =>
   markStyleById(id, { ...settings, customTexts, customList }).textForTab(tab) || '';
 
 // The tab with a given tab number, in a window with more tabs than that.
-const numberedTab = (number) => ({ number, position: number < LAST_TAB_POSITION ? number : null, isLast: false });
+const numberedTab = (number) => ({ number, position: shortcutPosition(number, Infinity), isLast: false });
 const FIRST_TAB = numberedTab(1);
 const LAST_TAB = { number: LAST_TAB_POSITION, position: LAST_TAB_POSITION, isLast: true };
+
+// Whether a style is the custom one before it has texts, or while they are unknown.
+const isUnset = (id, { customHasTexts }) => id === CUSTOM_MARK_STYLE.id && !customHasTexts;
+const UNSET_TEXT = 'Your text';
 
 // Shows a style's mark, or a hint for a custom style without texts.
 function showStyleMark(id, state) {
   const radio = styles.querySelector(`[value="${id}"]`);
   const mark = radio.nextElementSibling;
-  const isUnset = id === CUSTOM_MARK_STYLE.id && !state.customHasTexts;
-  const text = isUnset ? '' : textForTab(id, FIRST_TAB, state);
-  mark.textContent = isUnset ? 'Your text' : text;
-  mark.className = isUnset ? 'hint' : '';
-  radio.setAttribute('aria-description', isUnset ? 'Your own text or emoji' : `First tab: ${text || 'no mark'}`);
+  const unset = isUnset(id, state);
+  const text = unset ? UNSET_TEXT : textForTab(id, FIRST_TAB, state);
+  mark.textContent = text;
+  mark.className = unset ? 'hint' : '';
+  radio.setAttribute('aria-description', unset ? 'Your own text or emoji' : `First tab: ${text || 'no mark'}`);
 }
 
 // A text field with a short visible name and a full one. `set` and `field` are what
@@ -114,7 +118,7 @@ const nineTexts = {
     const position = i + 1;
     const isLast = position === LAST_TAB_POSITION;
     const { input, label } = textField(
-      'customTexts', position, isLast ? `${position} last` : String(position), isLast ? `${position} (last tab)` : `Tab ${position}`);
+      'customTexts', position, isLast ? `${position} last` : String(position), isLast ? `${position} last tab` : `Tab ${position}`);
     fields.append(label);
     return input;
   }),
@@ -226,11 +230,13 @@ function showExample(state) {
   const field = (lastUsed ?? inputs?.[0])?.dataset.field ?? '1';
   const isLast = field === 'last' || (state.editing === 'customTexts' && Number(field) === LAST_TAB_POSITION);
   const tab = isLast ? LAST_TAB : numberedTab(Number(field));
-  const text = textForTab(state.style, tab, state);
+  const text = isUnset(state.style, state) ? UNSET_TEXT : textForTab(state.style, tab, state);
   const length = [...characters.segment(text)].length;
   exampleMark.textContent = text;
+  // Smaller sizes, so that up to CUSTOM_TEXT_LIMIT characters fit beside the title.
   exampleMark.className = length > 6 ? 'long' : length > 3 ? 'medium' : '';
   if (isPaused(state.settings)) exampleNote.textContent = 'Marks are paused';
+  else if (!text) exampleNote.textContent = isLast ? 'The last tab gets no mark' : `Tab ${tab.number} gets no mark`;
   else if (isLast) exampleNote.textContent = `Ctrl+${LAST_TAB_POSITION} opens the last tab`;
   else if (tab.position) exampleNote.textContent = `Ctrl+${tab.position} opens this tab`;
   else exampleNote.textContent = `Tab ${tab.number}: no key unless it is last`;

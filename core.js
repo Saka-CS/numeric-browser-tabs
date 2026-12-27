@@ -544,7 +544,7 @@
   }
 
   const api = {
-    LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT,
+    LAST_TAB_POSITION, CUSTOM_TEXT_LIMIT, shortcutPosition,
     isSleeping, tabUpdateNeedsPosition,
     PRESET_MARK_STYLES, CUSTOM_MARK_STYLE, markStyleInUse, markStyleById, marksEveryTab, marksActiveTab,
     showsLastTabMark, isPaused,

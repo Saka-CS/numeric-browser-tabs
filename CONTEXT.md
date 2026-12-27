@@ -13,7 +13,7 @@ A tab's count among the window's visible tabs: 1, 2, 3 and so on, with no upper 
 _Avoid_: Place, index, position
 
 **Mark every tab**:
-The user's choice, off by default, to mark tabs by their **Tab number** rather than only those with a **Shortcut position**. In a preset style every visible tab is then marked (the **Active tab** only under **Mark the active tab**), and the last tab shows its tab number unless the user keeps the **Last-tab mark** on it. In the **Custom style** the **Custom list** decides which tabs are marked.
+The user's choice, off by default, to mark tabs by their **Tab number** rather than only those with a **Shortcut position**. The popup offers it as **Every tab**, against **Tabs with a shortcut**. In a preset style every visible tab is then marked (the **Active tab** only under **Mark the active tab**), and the last tab shows its tab number unless the user keeps the **Last-tab mark** on it. In the **Custom style** the **Custom list** decides which tabs are marked.
 
 **Active tab**:
 The one selected tab of a window, whether or not that window has the focus, so every window has its own. In split view it is the pane last used; of several selected tabs, only one is active.

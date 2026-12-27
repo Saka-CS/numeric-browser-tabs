@@ -26,6 +26,7 @@
   --handwriting: "Architects Daughter", "Chakra Petch", sans-serif;
   --print: "Chakra Petch", system-ui, sans-serif;
   --tab-title: system-ui, sans-serif; /* as the browser draws a tab's title */
+  --drawn-corners: 9px 5px 10px 4px;
   --paper: #fcfdff;
   --rule: #cfe0f3;
   --margin: #ef9a9a;
@@ -127,6 +128,7 @@ kbd,
 .add,
 .cap,
 #version,
+#set-pause-key,
 #details p,
 #details li {
   font: 500 12.5px/16px var(--print);
@@ -283,7 +285,7 @@ header {
 .box::before,
 .box::after {
   position: absolute;
-  border-radius: 9px 5px 10px 4px;
+  border-radius: var(--drawn-corners);
   filter: url(#hand-drawn);
   pointer-events: none;
   content: "";
@@ -319,7 +321,7 @@ header {
 
 #styles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -401,7 +403,7 @@ header {
   height: 30px;
   padding: 0 7px;
   border: 1px solid var(--pencil);
-  border-radius: 9px 5px 10px 4px;
+  border-radius: var(--drawn-corners);
   background: var(--field);
   font-family: var(--tab-title);
 }
@@ -427,7 +429,7 @@ header {
   flex: none;
   padding: 4px 11px;
   border: 1px solid var(--pencil);
-  border-radius: 9px 5px 10px 4px;
+  border-radius: var(--drawn-corners);
   background: var(--paper);
   font: 15px/20px var(--handwriting);
 }
@@ -516,8 +518,21 @@ header {
 
 #set-pause-key {
   color: var(--accent);
-  font: 500 12.5px/16px var(--print);
   text-decoration: underline;
+}
+
+/* Forced colours hide the drawn switch's state, so the browser draws its own. */
+@media (forced-colors: active) {
+  [role="switch"] {
+    width: 18px;
+    height: 18px;
+    filter: none;
+    appearance: auto;
+  }
+
+  [role="switch"]::before {
+    content: none;
+  }
 }
 
 /* The custom style's fields need room: a popup is at most 600px high. */
@@ -591,7 +606,7 @@ body:has(#custom:not([hidden])) {
   min-height: 46px;
   padding: 0 14px;
   border: 2px solid var(--pencil);
-  border-radius: 9px 5px 10px 4px;
+  border-radius: var(--drawn-corners);
   background: var(--paper);
 }
 
