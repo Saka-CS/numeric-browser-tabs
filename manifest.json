@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Numeric Browser Tabs",
   "version": "0.1.0",
+  "minimum_chrome_version": "120",
   "description": "Marks each tab's title with the Ctrl+digit shortcut that selects it.",
   "icons": {
     "16": "icons/icon-16.png",
